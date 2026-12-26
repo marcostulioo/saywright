@@ -110,6 +110,15 @@ final class FakeHTTP: Sendable {
         #expect(body.contains("name=\"prompt\"\r\n\r\nVitest, useAuth\r\n"))
     }
 
+    @Test(arguments: [(SpokenLanguage.portuguese, "pt"), (.english, "en"), (.automatic, "auto")])
+    func theSpokenLanguageIsAlwaysSent(language: SpokenLanguage, code: String) async throws {
+        let http = FakeHTTP(.success((200, #"{"text": "oi"}"#)))
+        let whisper = WhisperTranscriber(server: server, clock: clock, language: { language }, transport: http.transport)
+        _ = try await whisper.transcribe(recording, hints: [])
+        let body = String(decoding: http.requests.first?.httpBody ?? Data(), as: UTF8.self)
+        #expect(body.contains("name=\"language\"\r\n\r\n\(code)\r\n"))
+    }
+
     @Test func withoutHintsThereIsNoPrompt() async throws {
         let http = FakeHTTP(.success((200, #"{"text": "oi"}"#)))
         _ = try await transcriber(http).transcribe(recording, hints: [])

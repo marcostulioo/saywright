@@ -410,4 +410,42 @@ import Testing
         await engine.finishProcessing()
         #expect(shown.last == .inserted)
     }
+
+    @Test func otherAppsGetLongSpeechCleanedUnlessAsked() async {
+        target.current = Focus(id: "mail", kind: .app)
+        await dictate(words: 100)
+        await dictate(words: 100, pressing: 1)
+        #expect(rewriter.modes == [.clean, .structured])
+    }
+
+    // MARK: Inserting again
+
+    @Test func theLastDictationCanBeInsertedAgain() async {
+        hold()
+        await engine.finishProcessing()
+        target.parts = []
+        engine.handle(.down, at: 10)
+        #expect(engine.handle(.insertLast, at: 10.5), "or V would be typed")
+        engine.handle(.up, at: 11)
+        await engine.finishProcessing()
+        #expect(target.text == "cria um hook")
+        #expect(recorder.canceled == 1)
+        #expect(history.entries.count == 1)
+        #expect(shown.last == .inserted)
+    }
+
+    @Test func withNothingToInsertAgainItSaysSo() async {
+        engine.handle(.down, at: 0)
+        #expect(engine.handle(.insertLast, at: 0.5))
+        await engine.finishProcessing()
+        #expect(shown.last == .failed("Nothing dictated yet"))
+    }
+
+    @Test func vIsTypedWhenTheKeyIsNotHeld() {
+        #expect(!engine.handle(.insertLast, at: 0))
+        engine.handle(.down, at: 0)
+        engine.handle(.up, at: 0.1)
+        #expect(!engine.handle(.insertLast, at: 1))
+        #expect(recorder.isRecording)
+    }
 }

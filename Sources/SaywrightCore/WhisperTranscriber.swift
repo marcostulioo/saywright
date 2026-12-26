@@ -9,6 +9,13 @@ import Foundation
     func stop()
 }
 
+/// What the User speaks.
+public enum SpokenLanguage: String, CaseIterable, Sendable {
+    case portuguese = "pt"
+    case english = "en"
+    case automatic = "auto"
+}
+
 /// Sends a request and returns the answer; `URLSession` outside the tests.
 public typealias HTTPTransport = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
 
@@ -17,15 +24,18 @@ public typealias HTTPTransport = @Sendable (URLRequest) async throws -> (Data, H
     private let server: any SpeechServer
     private let idleTimeout: Duration
     private let clock: any Clock<Duration>
+    private let language: () -> SpokenLanguage
     private let transport: HTTPTransport
     private var starting: Task<URL, Error>?
     private var idle: Task<Void, Never>?
     private var transcribing = 0
 
-    public init(server: any SpeechServer, idleTimeout: Duration = .seconds(600), clock: any Clock<Duration> = ContinuousClock(), transport: @escaping HTTPTransport) {
+    public init(server: any SpeechServer, idleTimeout: Duration = .seconds(600), clock: any Clock<Duration> = ContinuousClock(),
+                language: @escaping () -> SpokenLanguage = { .portuguese }, transport: @escaping HTTPTransport) {
         self.server = server
         self.idleTimeout = idleTimeout
         self.clock = clock
+        self.language = language
         self.transport = transport
     }
 
@@ -44,7 +54,7 @@ public typealias HTTPTransport = @Sendable (URLRequest) async throws -> (Data, H
             stopWhenIdle()
         }
         let url = try await runningServer()
-        let (data, response) = try await transport(Self.request(for: recording, hints: hints, to: url))
+        let (data, response) = try await transport(Self.request(for: recording, in: language(), hints: hints, to: url))
         guard response.statusCode == 200 else { throw UserError("Transcription failed (HTTP \(response.statusCode))") }
         return Self.speech(in: try JSONDecoder().decode(Answer.self, from: data).text ?? "")
     }
@@ -69,13 +79,14 @@ public typealias HTTPTransport = @Sendable (URLRequest) async throws -> (Data, H
 
     private struct Answer: Decodable { let text: String? }
 
-    private static func request(for recording: Recording, hints: [String], to url: URL) -> URLRequest {
+    private static func request(for recording: Recording, in language: SpokenLanguage, hints: [String], to url: URL) -> URLRequest {
         let boundary = "saywright-\(UUID().uuidString)"
         var body = Data()
         func append(field: String, _ value: String) {
             body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(field)\"\r\n\r\n\(value)\r\n".utf8))
         }
         append(field: "response_format", "json")
+        append(field: "language", language.rawValue)
         if !hints.isEmpty { append(field: "prompt", hints.joined(separator: ", ")) }
         body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dictation.wav\"\r\nContent-Type: audio/wav\r\n\r\n".utf8))
         body.append(recording.wav)

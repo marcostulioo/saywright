@@ -33,6 +33,7 @@ public enum RawKey: Equatable, Sendable {
 public struct KeyChordDetector: Sendable {
     private static let escapeKeyCode: Int64 = 53
     private static let tabKeyCode: Int64 = 48
+    private static let vKeyCode: Int64 = 9
 
     private let chord: KeyChord
     private var isDown = false
@@ -47,6 +48,7 @@ public struct KeyChordDetector: Sendable {
             switch code {
             case Self.escapeKeyCode where !hadExtra: return .escape
             case Self.tabKeyCode where !hadExtra: return .switchMode
+            case Self.vKeyCode where isDown && !hadExtra: return .insertLast
             default: return .otherKey
             }
         case .modifiers(let flags):

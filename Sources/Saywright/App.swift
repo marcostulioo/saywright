@@ -21,10 +21,11 @@ import SaywrightCore
     private let microphone = Microphone()
     private let server = WhisperServerProcess()
     private let indicator = VoiceIndicator()
+    private let sounds = Sounds()
     private lazy var keys = KeyListener(chord: settings.chord)
     private lazy var engine = DictationEngine(
         recorder: microphone,
-        transcriber: WhisperTranscriber(server: server, transport: urlSessionTransport),
+        transcriber: WhisperTranscriber(server: server, language: { [settings] in settings.language }, transport: urlSessionTransport),
         rewriter: ChatRewriter(config: { [settings] in settings.llm }, transport: urlSessionTransport),
         target: FocusedApp(),
         vocabulary: ProjectVocabulary(dictionaryFile: AppFiles.dictionary, sharedFolders: { [settings] in settings.sharedFolders }),
@@ -34,7 +35,11 @@ import SaywrightCore
     func applicationDidFinishLaunching(_ notification: Notification) {
         menu.install()
         microphone.onLevel = { [indicator] in indicator.push(level: $0) }
-        engine.onIndicator = { [indicator] in indicator.show($0) }
+        microphone.deviceID = { [settings] in settings.microphoneID }
+        engine.onIndicator = { [indicator, sounds, settings] in
+            indicator.show($0)
+            if settings.playsSounds { sounds.play(for: $0) }
+        }
         keys.onEvent = { [engine] in engine.handle($0, at: $1) }
         AVCaptureDevice.requestAccess(for: .audio) { _ in }
         startListening()

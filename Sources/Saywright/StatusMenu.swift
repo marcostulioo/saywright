@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import SaywrightCore
+import ServiceManagement
 
 /// The menu bar item: what to do, what is missing, the history and the settings.
 @MainActor final class StatusMenu: NSObject, NSMenuDelegate {
@@ -27,7 +28,7 @@ import SaywrightCore
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.items = status + [.separator(), historyItem, .separator(), keyItem, llmItem, vocabularyItem, .separator()]
+        menu.items = status + [.separator(), historyItem, .separator(), keyItem, languageItem, microphoneItem, llmItem, vocabularyItem, .separator(), soundsItem, loginItem, .separator()]
         menu.addItem(NSMenuItem(title: "Quit Saywright", action: #selector(NSApplication.terminate), keyEquivalent: "q"))
     }
 
@@ -43,7 +44,8 @@ import SaywrightCore
         }
         if !problems.isEmpty { return problems }
         var items = [info("Hold \(settings.chord.title) to dictate"), info("Tap it to lock, Esc to cancel"),
-                     info("Tab while recording: structured or clean")]
+                     info("Tab while recording: structured or clean"),
+                     info("V while holding: insert the last one again")]
         if !settings.usesLocalLLM, !settings.hasAPIKey {
             items.append(ActionItem("Add an API key to clean up what you say…") { [weak self] in self?.askForAPIKey() })
         }
@@ -93,6 +95,32 @@ import SaywrightCore
                 keys.chord = chord
             }
         })
+    }
+
+    private var languageItem: NSMenuItem {
+        submenu("Language", SpokenLanguage.allCases.map { language in
+            ActionItem(language.title, isOn: language == settings.language) { [settings] in settings.language = language }
+        })
+    }
+
+    private var microphoneItem: NSMenuItem {
+        let microphones = Microphone.available
+        let chosen = microphones.contains { $0.id == settings.microphoneID } ? settings.microphoneID : nil
+        return submenu("Microphone", [ActionItem("System Default", isOn: chosen == nil) { [settings] in settings.microphoneID = nil }]
+            + microphones.map { microphone in
+                ActionItem(microphone.name, isOn: microphone.id == chosen) { [settings] in settings.microphoneID = microphone.id }
+            })
+    }
+
+    private var soundsItem: NSMenuItem {
+        ActionItem("Sounds", isOn: settings.playsSounds) { [settings] in settings.playsSounds.toggle() }
+    }
+
+    private var loginItem: NSMenuItem {
+        let app = SMAppService.mainApp
+        return ActionItem("Launch at Login", isOn: app.status == .enabled) {
+            do { try app.status == .enabled ? app.unregister() : app.register() } catch { NSAlert(error: error).runModal() }
+        }
     }
 
     private var llmItem: NSMenuItem {

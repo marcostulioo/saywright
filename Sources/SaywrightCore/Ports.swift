@@ -5,6 +5,8 @@ public enum KeyEvent: Equatable, Sendable {
     case down, up, escape
     /// Tab: the User wants another way of rewriting.
     case switchMode
+    /// V while the key is held: insert the last Dictation again.
+    case insertLast
     /// Any other key, pressed while the Dictation key is held.
     case otherKey
 }

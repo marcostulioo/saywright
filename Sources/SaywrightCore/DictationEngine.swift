@@ -61,6 +61,10 @@ import Foundation
             process()
         case (.otherKey, .holding):
             cancel()
+        case (.insertLast, .holding):
+            recorder.cancel()
+            insertLast()
+            return true
         case (.switchMode, .holding), (.switchMode, .locked), (.switchMode, .unlocking):
             chosenMode = switch chosenMode {
             case nil: .structured
@@ -108,13 +112,26 @@ import Foundation
         onIndicator(.hidden)
     }
 
+    private func insertLast() {
+        run { [history] in
+            guard let last = history.entries.first else { throw UserError("Nothing dictated yet") }
+            try await self.insert(last.final)
+            return .inserted
+        }
+    }
+
     private func process() {
+        run { [chosenMode, recorder] in try await self.insertText(of: await recorder.stop(), mode: chosenMode) }
+    }
+
+    /// Does the work of a Dictation after the recording, and shows how it ended.
+    private func run(_ work: @escaping () async throws -> Indicator) {
         state = .processing
         onIndicator(.processing)
-        processing = Task { [chosenMode] in
+        processing = Task {
             let outcome: Indicator
             do {
-                outcome = try await insertText(of: await recorder.stop(), mode: chosenMode)
+                outcome = try await work()
             } catch {
                 outcome = .failed(error.localizedDescription)
             }
@@ -135,7 +152,7 @@ import Foundation
         var text = original
         var outcome = Indicator.inserted
         if rewriter.isSetUp {
-            let mode = chosenMode ?? (original.wordCount > Self.mostCleanWords ? .structured : .clean)
+            let mode = chosenMode ?? automaticMode(for: original)
             do { text = try await rewrite(original, mode: mode, names: vocabulary.shareableNames(for: original)) } catch { outcome = .insertedOriginal(error.localizedDescription) }
             try Task.checkCancellation()
         }
@@ -143,6 +160,12 @@ import Foundation
         history.add(original: original, final: text)
         try await insert(text)
         return outcome
+    }
+
+    /// The sections are made for coding agents; an email or a chat message only needs cleaning.
+    private func automaticMode(for text: String) -> RewriteMode {
+        let isTerminal = (try? target.focus())?.kind == .terminal
+        return isTerminal && text.wordCount > Self.mostCleanWords ? .structured : .clean
     }
 
     private func rewrite(_ original: String, mode: RewriteMode, names: [String]) async throws -> String {

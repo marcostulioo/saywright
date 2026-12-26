@@ -1,4 +1,5 @@
 @preconcurrency import AVFoundation
+import CoreAudio
 import SaywrightCore
 import Synchronization
 
@@ -10,6 +11,8 @@ import Synchronization
 
     /// How loud the User is speaking, from 0 to 1, many times a second.
     var onLevel: (Double) -> Void = { _ in }
+    /// The microphone to use; the system's when nil or unplugged.
+    var deviceID: () -> String? = { nil }
     private var engine: AVAudioEngine?
     private var samples = SampleStore()
 
@@ -19,6 +22,7 @@ import Synchronization
         }
         let engine = AVAudioEngine()
         let input = engine.inputNode
+        if let id = deviceID(), let device = Self.audioDevice(withUID: id) { try? input.auAudioUnit.setDeviceID(device) }
         let from = input.outputFormat(forBus: 0)
         guard from.sampleRate > 0,
               let to = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: Double(Self.sampleRate), channels: 1, interleaved: true),
@@ -31,6 +35,24 @@ import Synchronization
         do { try engine.start() } catch { throw UserError("The microphone could not start") }
         self.engine = engine
         self.samples = samples
+    }
+
+    static var available: [(id: String, name: String)] {
+        AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .external], mediaType: .audio, position: .unspecified)
+            .devices.map { ($0.uniqueID, $0.localizedName) }
+    }
+
+    /// Nil when it is not plugged in.
+    private static func audioDevice(withUID uid: String) -> AudioDeviceID? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslateUIDToDevice,
+                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var uid = uid as CFString
+        var device = AudioDeviceID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        let status = withUnsafePointer(to: &uid) {
+            AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, UInt32(MemoryLayout<CFString>.size), $0, &size, &device)
+        }
+        return status == noErr && device != kAudioObjectUnknown ? device : nil
     }
 
     func stop() async -> Recording {

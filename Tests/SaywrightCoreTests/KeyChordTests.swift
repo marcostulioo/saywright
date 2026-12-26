@@ -40,6 +40,15 @@ struct KeyChordTests {
         #expect(events(.shiftFn, [.modifiers(flags: control), .modifiers(flags: control | shift | fn), .modifiers(flags: 0)]) == [])
     }
 
+    @Test func vWithTheKeyHeldInsertsTheLastDictation() {
+        #expect(events(.shiftFn, [.modifiers(flags: shift | fn), .key(code: 9)]) == [.down, .insertLast])
+        #expect(events(.rightOption, [.modifiers(flags: option | rightOption), .key(code: 9)]) == [.down, .insertLast])
+    }
+
+    @Test func vWithoutTheKeyIsJustV() {
+        #expect(events(.shiftFn, [.key(code: 9), .modifiers(flags: command), .key(code: 9)]) == [.otherKey, .otherKey])
+    }
+
     @Test func tabSwitchesTheMode() {
         #expect(events(.shiftFn, [.modifiers(flags: shift | fn), .key(code: 48)]) == [.down, .switchMode])
     }

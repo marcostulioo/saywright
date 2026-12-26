@@ -17,6 +17,22 @@ import Security
         set { defaults.set(newValue.rawValue, forKey: "dictationKey") }
     }
 
+    var language: SpokenLanguage {
+        get { defaults.string(forKey: "language").flatMap(SpokenLanguage.init) ?? .portuguese }
+        set { defaults.set(newValue.rawValue, forKey: "language") }
+    }
+
+    /// The Core Audio identifier of the chosen microphone; nil for the system's.
+    var microphoneID: String? {
+        get { defaults.string(forKey: "microphoneID") }
+        set { defaults.set(newValue, forKey: "microphoneID") }
+    }
+
+    var playsSounds: Bool {
+        get { defaults.object(forKey: "playsSounds") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "playsSounds") }
+    }
+
     var usesLocalLLM: Bool {
         get { defaults.bool(forKey: "usesLocalLLM") }
         set { defaults.set(newValue, forKey: "usesLocalLLM") }
@@ -73,6 +89,16 @@ private enum Keychain {
         guard !key.isEmpty else { return }
         let status = SecItemAdd(item.merging([kSecValueData: Data(key.utf8)]) { $1 } as CFDictionary, nil)
         guard status == errSecSuccess else { throw UserError("The Keychain refused the key (\(status))") }
+    }
+}
+
+extension SpokenLanguage {
+    var title: String {
+        switch self {
+        case .portuguese: "Portuguese, with English terms"
+        case .english: "English"
+        case .automatic: "Automatic"
+        }
     }
 }
 
