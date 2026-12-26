@@ -61,4 +61,10 @@ struct KeyChordTests {
     @Test func theDictationKeyItselfDoesNotMakeEscAnotherShortcut() {
         #expect(events(.rightCommand, [.modifiers(flags: command | rightCommand), .key(code: 53)]) == [.down, .escape])
     }
+
+    /// With the recording locked nothing is held, so these are ⌘Tab, ⌥Tab and Shift+Tab, which changes modes in Claude Code.
+    @Test(arguments: [(KeyChord.rightCommand, UInt64(0x100008)), (.rightOption, 0x80020), (.shiftFn, 0x20000)])
+    func theOtherSideOfTheKeyMakesItAnotherShortcut(chord: KeyChord, flags: UInt64) {
+        #expect(events(chord, [.modifiers(flags: flags), .key(code: 48), .key(code: 53)]) == [.otherKey, .otherKey])
+    }
 }

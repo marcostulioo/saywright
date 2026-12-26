@@ -6,6 +6,8 @@ import Foundation
     static let tapLimit: TimeInterval = 0.3
     /// Speech with more words than this is structured, unless the User chooses.
     static let mostCleanWords = 60
+    /// How long to wait for the project's names after the User has stopped speaking.
+    static let vocabularyLimit: Duration = .milliseconds(300)
 
     private enum State {
         case idle
@@ -29,6 +31,8 @@ import Foundation
     /// The mode the User asked for in this Dictation; nil when the length decides.
     private var chosenMode: RewriteMode?
     private var processing: Task<Void, Never>?
+    /// The last recording if it could not be transcribed, so that what was said is not lost.
+    private var unheard: (recording: Recording, mode: RewriteMode?)?
     /// Read while the User speaks, so it adds no wait.
     private var vocabulary: Task<Vocabulary, Never>?
 
@@ -86,6 +90,14 @@ import Foundation
         return false
     }
 
+    /// The microphone is gone. What was said until now goes on as if the User had stopped there.
+    public func recordingStopped() {
+        switch state {
+        case .holding, .locked, .unlocking: process()
+        case .idle, .processing: break
+        }
+    }
+
     /// Waits for the Dictation being processed, if any.
     public func finishProcessing() async {
         await processing?.value
@@ -108,12 +120,14 @@ import Foundation
 
     private func cancel() {
         if case .processing = state { processing?.cancel() } else { recorder.cancel() }
+        vocabulary?.cancel()
         state = .idle
         onIndicator(.hidden)
     }
 
     private func insertLast() {
-        run { [history] in
+        run { [history, unheard] in
+            if let unheard { return try await self.insertText(of: unheard.recording, mode: unheard.mode) }
             guard let last = history.entries.first else { throw UserError("Nothing dictated yet") }
             try await self.insert(last.final)
             return .inserted
@@ -143,8 +157,15 @@ import Foundation
     }
 
     private func insertText(of recording: Recording, mode chosenMode: RewriteMode?) async throws -> Indicator {
-        let vocabulary = await vocabulary?.value ?? Vocabulary()
-        let heard = try await transcriber.transcribe(recording, hints: vocabulary.hints)
+        let vocabulary = await vocabularyInTime()
+        unheard = nil
+        let heard: String
+        do {
+            heard = try await transcriber.transcribe(recording, hints: vocabulary.hints)
+        } catch {
+            if !Task.isCancelled { unheard = (recording, chosenMode) }
+            throw error
+        }
         let original = vocabulary.corrected(heard).tidied
         guard !original.isEmpty else { throw UserError("No speech heard") }
         try Task.checkCancellation()
@@ -160,6 +181,16 @@ import Foundation
         history.add(original: original, final: text)
         try await insert(text)
         return outcome
+    }
+
+    private func vocabularyInTime() async -> Vocabulary {
+        guard let vocabulary else { return Vocabulary() }
+        let timer = Task { [clock] in
+            try await clock.sleep(for: Self.vocabularyLimit)
+            vocabulary.cancel()
+        }
+        defer { timer.cancel() }
+        return await vocabulary.value
     }
 
     /// The sections are made for coding agents; an email or a chat message only needs cleaning.

@@ -3,6 +3,7 @@ import Testing
 @testable import SaywrightCore
 
 @MainActor final class FakeRecorder: Recorder {
+    static let recording = Recording(wav: Data([1]), duration: 2)
     var isRecording = false
     var canceled = 0
     var startError: Error?
@@ -12,7 +13,7 @@ import Testing
     }
     func stop() async -> Recording {
         isRecording = false
-        return Recording(wav: Data([1]), duration: 2)
+        return Self.recording
     }
     func cancel() {
         isRecording = false
@@ -47,8 +48,10 @@ import Testing
     let gate = Gate()
     func prepare() { prepared += 1 }
     var hints: [String] = []
+    var recordings: [Recording] = []
     func transcribe(_ recording: Recording, hints: [String]) async throws -> String {
         self.hints = hints
+        recordings.append(recording)
         await gate.pass()
         return try result.get()
     }
@@ -57,8 +60,13 @@ import Testing
 @MainActor final class FakeVocabulary: VocabularySource {
     var result = Vocabulary()
     var folders: [URL?] = []
+    let clock: TestClock
+    /// How long reading takes, on the test's clock.
+    var delay = Duration.zero
+    init(clock: TestClock) { self.clock = clock }
     func vocabulary(for folder: URL?) async -> Vocabulary {
         folders.append(folder)
+        if delay > .zero { try? await clock.sleep(for: delay) }
         return result
     }
 }

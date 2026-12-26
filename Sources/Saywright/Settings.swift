@@ -4,7 +4,6 @@ import Security
 
 /// The User's choices: in the app's defaults, except the API key, which is in the Keychain.
 @MainActor final class Settings {
-    static let openRouter = URL(string: "https://openrouter.ai/api/v1")!
     /// Open weights, and served without data retention by fast providers. Provisional until the evals pick one.
     static let openRouterModel = "openai/gpt-oss-120b"
 
@@ -62,8 +61,8 @@ import Security
     }
 
     var llm: LLMConfig {
-        if usesLocalLLM, let url = URL(string: localAddress) { return LLMConfig(baseURL: url, model: localModel, apiKey: nil) }
-        return LLMConfig(baseURL: Self.openRouter, model: Self.openRouterModel, apiKey: savedKey)
+        usesLocalLLM ? LLMConfig(server: .local(address: localAddress), model: localModel)
+            : LLMConfig(server: .openRouter(key: savedKey), model: Self.openRouterModel)
     }
 }
 

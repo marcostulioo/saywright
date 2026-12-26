@@ -51,25 +51,30 @@ public struct Vocabulary: Equatable, Sendable {
 
     /// Replaces the known mistakes, whatever their accents and capitals.
     func corrected(_ text: String) -> String {
-        let fixes = dictionary.flatMap { term in term.mistakes.map { (mistake: $0, term: term.term) } }
-        return fixes.sorted { $0.mistake.count > $1.mistake.count }.reduce(text) { Self.replace($1.mistake, with: $1.term, in: $0) }
-    }
-
-    private static func replace(_ mistake: String, with term: String, in text: String) -> String {
         let text = text.precomposedStringWithCanonicalMapping
         let plain = text.folding(options: .diacriticInsensitive, locale: nil)
         // Matches are found in the plain text and replaced in the real one, so both must line up.
         guard plain.utf16.count == text.utf16.count else { return text }
+        // All are looked for in what was said, the longest first, so that a correction is never corrected again.
+        let mistakes = dictionary.flatMap { term in term.mistakes.map { (mistake: $0, term: term.term) } }
+        var fixes: [(range: NSRange, term: String)] = []
+        for (mistake, term) in mistakes.sorted(by: { $0.mistake.count > $1.mistake.count }) {
+            for range in Self.ranges(of: mistake, in: plain) where !fixes.contains(where: { NSIntersectionRange($0.range, range).length > 0 }) {
+                fixes.append((range, term))
+            }
+        }
+        let result = NSMutableString(string: text)
+        for fix in fixes.sorted(by: { $0.range.location > $1.range.location }) { result.replaceCharacters(in: fix.range, with: fix.term) }
+        return result as String
+    }
+
+    private static func ranges(of mistake: String, in plain: String) -> [NSRange] {
         let words = mistake.folding(options: .diacriticInsensitive, locale: nil).split(separator: " ")
             .map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(separator: "\\s+")
         guard !words.isEmpty,
               let pattern = try? NSRegularExpression(pattern: "(?<![\\p{L}\\p{N}])\(words)(?![\\p{L}\\p{N}])", options: .caseInsensitive)
-        else { return text }
-        let result = NSMutableString(string: text)
-        for match in pattern.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)).reversed() {
-            result.replaceCharacters(in: match.range, with: term)
-        }
-        return result as String
+        else { return [] }
+        return pattern.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)).map(\.range)
     }
 
     /// What the LLM may see: the dictionary, and the few repository names that sound like something in the text.

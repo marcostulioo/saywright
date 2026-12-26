@@ -13,5 +13,6 @@ let package = Package(
         // Runs the real LLM on fixed dictations: scripts/eval-rewrite.sh
         .executableTarget(name: "SaywrightEval", dependencies: ["SaywrightCore"]),
         .testTarget(name: "SaywrightCoreTests", dependencies: ["SaywrightCore"]),
+        .testTarget(name: "SaywrightTests", dependencies: ["Saywright"]),
     ]
 )

@@ -17,9 +17,8 @@ func matches(_ pattern: String, _ text: String) throws -> Bool {
 let environment = ProcessInfo.processInfo.environment
 let arguments = CommandLine.arguments.dropFirst()
 guard let file = arguments.first, let mode = RewriteMode(rawValue: URL(filePath: file).deletingPathExtension().lastPathComponent) else { fatalError("usage: SaywrightEval <clean.json or structured.json> [model]") }
-let config = LLMConfig(baseURL: URL(string: environment["LLM_BASE_URL"] ?? "https://openrouter.ai/api/v1")!,
-                       model: arguments.dropFirst().first ?? "openai/gpt-oss-120b",
-                       apiKey: environment["OPENROUTER_API_KEY"])
+let server = environment["LLM_BASE_URL"].map(LLMConfig.Server.local) ?? .openRouter(key: environment["OPENROUTER_API_KEY"])
+let config = LLMConfig(server: server, model: arguments.dropFirst().first ?? "openai/gpt-oss-120b")
 let rewriter = ChatRewriter(config: { config }, transport: urlSessionTransport)
 guard rewriter.isSetUp else { fatalError("Set OPENROUTER_API_KEY, or LLM_BASE_URL to a server on this Mac") }
 

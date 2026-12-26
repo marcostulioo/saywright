@@ -41,17 +41,17 @@ private struct Repository: Sendable {
     let root: URL
 
     @concurrent static func containing(_ folder: URL) async -> Repository? {
-        guard let path = git(["rev-parse", "--show-toplevel"], in: folder)?.trimmingCharacters(in: .newlines), !path.isEmpty else { return nil }
+        guard let path = await git(["rev-parse", "--show-toplevel"], in: folder)?.trimmingCharacters(in: .newlines), !path.isEmpty else { return nil }
         return Repository(root: URL(filePath: path))
     }
 
     /// The branch, then each file with its symbols, from the one edited last, without repeating any.
     @concurrent func names() async -> [String] {
-        let branch = Self.git(["branch", "--show-current"], in: root)?.trimmingCharacters(in: .newlines) ?? ""
-        let paths = (Self.git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], in: root) ?? "").split(separator: "\0")
+        let branch = await Self.git(["branch", "--show-current"], in: root)?.trimmingCharacters(in: .newlines) ?? ""
+        let paths = (await Self.git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], in: root) ?? "").split(separator: "\0")
         let files = paths.compactMap { path -> (url: URL, size: Int, edited: Date)? in
             let url = root.appending(path: String(path))
-            guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+            guard !Task.isCancelled, let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
                   let size = values.fileSize, let edited = values.contentModificationDate else { return nil }
             return (url, size, edited)
         }.sorted { $0.edited > $1.edited }
@@ -61,6 +61,8 @@ private struct Repository: Sendable {
         for file in files {
             names.append(file.url.lastPathComponent)
             guard searched < Self.mostFiles, file.size <= Self.largestFile, Self.sourceExtensions.contains(file.url.pathExtension) else { continue }
+            // Git also lists links, which may lead to a folder that was not allowed.
+            guard !Task.isCancelled, file.url.isInside(root) else { continue }
             searched += 1
             names += Self.symbols(in: file.url)
         }
@@ -79,7 +81,8 @@ private struct Repository: Sendable {
         name.count <= 80 && name.wholeMatch(of: /[\w.\/$@-]+/) != nil && name.contains { !($0.isLetter && $0.isLowercase) }
     }
 
-    private static func git(_ arguments: [String], in folder: URL) -> String? {
+    /// Canceling stops Git, which can take long on a network volume.
+    private static func git(_ arguments: [String], in folder: URL) async -> String? {
         let process = Process()
         process.executableURL = URL(filePath: "/usr/bin/git")
         // A repository can name a program to run as its file monitor; reading names must not run it.
@@ -88,7 +91,7 @@ private struct Repository: Sendable {
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         guard (try? process.run()) != nil else { return nil }
-        let data = try? output.fileHandleForReading.readToEnd()
+        let data = await withTaskCancellationHandler { try? output.fileHandleForReading.readToEnd() } onCancel: { process.terminate() }
         process.waitUntilExit()
         return process.terminationStatus == 0 ? String(decoding: data ?? Data(), as: UTF8.self) : nil
     }

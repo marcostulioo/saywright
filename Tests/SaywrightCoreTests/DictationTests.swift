@@ -8,7 +8,7 @@ import Testing
     let target = FakeTarget()
     let clock = TestClock()
     let rewriter: FakeRewriter
-    let vocabulary = FakeVocabulary()
+    let vocabulary: FakeVocabulary
     let history = History(file: nil)
     let engine: DictationEngine
     let shown = Shown()
@@ -17,6 +17,7 @@ import Testing
 
     init() {
         rewriter = FakeRewriter(clock: clock)
+        vocabulary = FakeVocabulary(clock: clock)
         rewriter.isSetUp = false // most tests are about what was heard; "Rewriting" turns it on
         engine = DictationEngine(recorder: recorder, transcriber: transcriber, rewriter: rewriter, target: target,
                                  vocabulary: vocabulary, history: history, clock: clock)
@@ -447,5 +448,61 @@ import Testing
         engine.handle(.up, at: 0.1)
         #expect(!engine.handle(.insertLast, at: 1))
         #expect(recorder.isRecording)
+    }
+
+    // MARK: When something goes wrong
+
+    @Test func aSlowProjectDoesNotHoldTheDictationBack() async {
+        vocabulary.delay = .seconds(60)
+        vocabulary.result = Vocabulary(dictionary: [DictionaryTerm(term: "Vitest", mistakes: ["vitas"])])
+        transcriber.result = .success("roda o vitas")
+        hold()
+        await clock.advance(by: .milliseconds(300), sleepers: 2)
+        for _ in 0..<1000 where target.parts.isEmpty { await Task.yield() }
+        #expect(target.text == "roda o Vitest")
+    }
+
+    @Test func cancelingAlsoStopsReadingTheProject() async {
+        vocabulary.delay = .seconds(60)
+        engine.handle(.down, at: 0)
+        for _ in 0..<1000 where clock.sleeping == 0 { await Task.yield() }
+        engine.handle(.escape, at: 1)
+        for _ in 0..<1000 where clock.sleeping > 0 { await Task.yield() }
+        #expect(clock.sleeping == 0)
+    }
+
+    @Test func aRecordingThatCouldNotBeTranscribedCanBeTriedAgain() async {
+        transcriber.result = .failure(UserError("Transcription failed"))
+        hold()
+        await engine.finishProcessing()
+        transcriber.result = .success("cria um hook")
+        engine.handle(.down, at: 10)
+        engine.handle(.insertLast, at: 10.5)
+        await engine.finishProcessing()
+        #expect(target.text == "cria um hook")
+        #expect(transcriber.recordings == Array(repeating: FakeRecorder.recording, count: 2))
+    }
+
+    @Test func aTranscribedRecordingIsNotTranscribedAgain() async {
+        hold()
+        await engine.finishProcessing()
+        engine.handle(.down, at: 10)
+        engine.handle(.insertLast, at: 10.5)
+        await engine.finishProcessing()
+        #expect(transcriber.recordings.count == 1)
+    }
+
+    @Test func aRecordingThatStopsByItselfIsInsertedAsFarAsItWent() async {
+        engine.handle(.down, at: 0)
+        engine.handle(.up, at: 0.1)
+        engine.recordingStopped()
+        await engine.finishProcessing()
+        #expect(target.text == "cria um hook")
+        #expect(shown.last == .inserted)
+    }
+
+    @Test func aRecorderThatStopsWithoutADictationChangesNothing() {
+        engine.recordingStopped()
+        #expect(shown.all.isEmpty)
     }
 }

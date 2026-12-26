@@ -26,7 +26,8 @@ private enum ModifierFlag {
 /// A keyboard event as macOS reports it (the raw `CGEventFlags` or the key code).
 public enum RawKey: Equatable, Sendable {
     case modifiers(flags: UInt64)
-    case key(code: Int64)
+    case key(code: Int64, isRepeat: Bool = false)
+    case keyUp(code: Int64)
 }
 
 /// Turns keyboard events into what they mean for a Dictation.
@@ -37,24 +38,28 @@ public struct KeyChordDetector: Sendable {
 
     private let chord: KeyChord
     private var isDown = false
-    private var hadExtra = false
+    /// The modifiers that are down.
+    private var held: UInt64 = 0
 
     public init(chord: KeyChord) { self.chord = chord }
 
     public mutating func read(_ raw: RawKey) -> KeyEvent? {
         switch raw {
-        case .key(let code):
-            // With another modifier they are other shortcuts, such as ⌘Tab and ⌥⌘Esc.
+        case .keyUp: return nil
+        case .key(let code, _):
+            // With any modifier besides the held Dictation key they are other shortcuts, such as ⌘Tab and Shift+Tab.
+            let isAlone = held & (isDown ? ~chord.required : ~0) == 0
             switch code {
-            case Self.escapeKeyCode where !hadExtra: return .escape
-            case Self.tabKeyCode where !hadExtra: return .switchMode
-            case Self.vKeyCode where isDown && !hadExtra: return .insertLast
+            case Self.escapeKeyCode where isAlone: return .escape
+            case Self.tabKeyCode where isAlone: return .switchMode
+            case Self.vKeyCode where isDown && isAlone: return .insertLast
             default: return .otherKey
             }
         case .modifiers(let flags):
             let pressed = flags & chord.required == chord.required
-            let hasExtra = flags & ModifierFlag.all & ~chord.required != 0
-            defer { hadExtra = hasExtra }
+            let hadExtra = held & ~chord.required != 0
+            held = flags & ModifierFlag.all
+            let hasExtra = held & ~chord.required != 0
             if isDown {
                 if !pressed {
                     isDown = false
@@ -66,5 +71,15 @@ public struct KeyChordDetector: Sendable {
             isDown = true
             return .down
         }
+    }
+
+    /// The modifiers that are down now, after events may have been lost. Only a missed release is reported:
+    /// a Dictation must not start late. Which side a key is on is not looked at, because `flags` may not tell.
+    mutating func catchUp(flags: UInt64) -> KeyEvent? {
+        held = flags & ModifierFlag.all
+        let needed = chord.required & ModifierFlag.all
+        guard isDown, held & needed != needed else { return nil }
+        isDown = false
+        return .up
     }
 }

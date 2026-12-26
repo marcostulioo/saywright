@@ -203,4 +203,11 @@ final class FakeHTTP: Sendable {
         await clock.advance(by: .seconds(600))
         #expect(server.stops == 1)
     }
+
+    /// The server says nothing until it has finished, and URLRequest gives up after 60 seconds of silence.
+    @Test func aLongRecordingGetsLongerToTranscribe() async throws {
+        let http = FakeHTTP(.success((200, #"{"text": "oi"}"#)))
+        _ = try await transcriber(http).transcribe(Recording(wav: Data(), duration: 1200), hints: [])
+        #expect(try #require(http.requests.first).timeoutInterval >= 1200)
+    }
 }

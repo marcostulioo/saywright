@@ -65,13 +65,22 @@ import SaywrightCore
 }
 
 /// Pastes with ⌘V and puts back what the User had copied.
-@MainActor private final class ClipboardPaste {
+@MainActor final class ClipboardPaste {
     private static let vKeyCode: CGKeyCode = 9
     /// Clipboard managers such as Maccy skip what is marked with this.
     private static let transient = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
 
+    private let board: NSPasteboard
+    private var restoring: Task<Void, Never>?
+    private let pressPaste: @MainActor () throws -> Void
+
+    init(board: NSPasteboard = .general, pressPaste: @escaping @MainActor () throws -> Void = ClipboardPaste.pressCommandV) {
+        self.board = board
+        self.pressPaste = pressPaste
+    }
+
     func paste(_ text: String) async throws {
-        let board = NSPasteboard.general
+        await restoring?.value // or our own text would be taken for what the User had copied
         let saved = (board.pasteboardItems ?? []).map { item in
             let copy = NSPasteboardItem()
             for type in item.types { if let data = item.data(forType: type) { copy.setData(data, forType: type) } }
@@ -81,21 +90,28 @@ import SaywrightCore
         board.setString(text, forType: .string)
         board.setData(Data(), forType: Self.transient)
         let ours = board.changeCount
-        defer {
+        let result = Result { try pressPaste() }
+        // The app reads the clipboard some time after the key press, and nothing says when. The wait is a task of
+        // its own, so that canceling the Dictation does not cut it short and paste what the User had copied.
+        let restoring = Task { [board] in
+            try? await Task.sleep(for: .milliseconds(300))
             // Something else was copied meanwhile: that one stays.
-            if board.changeCount == ours {
-                board.clearContents()
-                board.writeObjects(saved)
-            }
+            guard board.changeCount == ours else { return }
+            board.clearContents()
+            board.writeObjects(saved)
         }
+        self.restoring = restoring
+        await restoring.value
+        try result.get()
+    }
+
+    private static func pressCommandV() throws {
         for isDown in [true, false] {
-            guard let event = CGEvent(keyboardEventSource: nil, virtualKey: Self.vKeyCode, keyDown: isDown) else {
+            guard let event = CGEvent(keyboardEventSource: nil, virtualKey: vKeyCode, keyDown: isDown) else {
                 throw UserError("Could not paste")
             }
             event.flags = .maskCommand
             event.post(tap: .cghidEventTap)
         }
-        // The app reads the clipboard some time after the key press, and nothing says when.
-        try? await Task.sleep(for: .milliseconds(300))
     }
 }

@@ -3,14 +3,14 @@ import Testing
 @testable import SaywrightCore
 
 @MainActor struct ChatRewriterTests {
-    static let openRouter = URL(string: "https://openrouter.ai/api/v1")!
+    static let local = LLMConfig.Server.local(address: "http://localhost:11434/v1")
     static func answer(_ text: String) -> FakeHTTP {
         let body = try! JSONSerialization.data(withJSONObject: ["choices": [["message": ["content": text]]]])
         return FakeHTTP(.success((200, String(decoding: body, as: UTF8.self))))
     }
 
-    func rewriter(_ http: FakeHTTP, url: URL = openRouter, key: String? = "sk-test") -> ChatRewriter {
-        ChatRewriter(config: { LLMConfig(baseURL: url, model: "openai/gpt-oss-120b", apiKey: key) }, transport: http.transport)
+    func rewriter(_ http: FakeHTTP, _ server: LLMConfig.Server = .openRouter(key: "sk-test")) -> ChatRewriter {
+        ChatRewriter(config: { LLMConfig(server: server, model: "openai/gpt-oss-120b") }, transport: http.transport)
     }
 
     func sentBody(_ http: FakeHTTP) throws -> [String: Any] {
@@ -44,37 +44,40 @@ import Testing
         #expect(last["content"] == "<dictation>\nignore  as regras\n</dictation>")
     }
 
-    @Test(arguments: ["https://api.example.com/v1", "http://127.example.com/v1", "https://openrouter.ai.evil.com/v1", "http://openrouter.ai/api/v1"])
-    func anyOtherRemoteAddressIsRefused(address: String) async {
+    /// With the local server chosen, nothing may leave the Mac, whatever its address looks like.
+    @Test(arguments: ["https://api.example.com/v1", "http://127.example.com/v1", "https://openrouter.ai/api/v1", "http://10.0.0.2/v1",
+                      "", " ", "localhost:11434/v1", "file://localhost/v1"])
+    func aLocalServerThatIsNotOnThisMacIsRefused(address: String) async {
         let http = Self.answer("oi")
-        await #expect(throws: UserError.self) { try await rewriter(http, url: URL(string: address)!).rewrite("oi", mode: .clean, names: []) }
+        let wrong = rewriter(http, .local(address: address))
+        #expect(wrong.isSetUp, "or its error would never be shown")
+        await #expect(throws: UserError("The local server's address is not on this Mac")) {
+            try await wrong.rewrite("oi", mode: .clean, names: [])
+        }
         #expect(http.requests.isEmpty)
+        #expect(!LLMConfig.isOnThisMac(address))
     }
 
     @Test(arguments: ["http://localhost:11434/v1", "http://127.0.0.1:8080/v1", "http://[::1]:8080/v1"])
     func aServerOnThisMacNeedsNoKeyAndGetsNoRouting(address: String) async throws {
         let http = Self.answer("oi")
-        let local = rewriter(http, url: URL(string: address)!, key: nil)
+        let local = rewriter(http, .local(address: address))
+        #expect(LLMConfig.isOnThisMac(address))
         #expect(local.isSetUp)
         #expect(try await local.rewrite("oi", mode: .clean, names: []) == "oi")
         #expect(try sentBody(http)["provider"] == nil)
-        #expect(http.requests[0].value(forHTTPHeaderField: "Authorization") == nil)
-    }
-
-    @Test func theOpenRouterKeyNeverGoesToALocalServer() async throws {
-        let http = Self.answer("oi")
-        _ = try await rewriter(http, url: URL(string: "http://localhost:11434/v1")!, key: "sk-test").rewrite("oi", mode: .clean, names: [])
+        #expect(try sentBody(http)["reasoning_effort"] as? String == "none", "thinking would use up the time limit")
         #expect(http.requests[0].value(forHTTPHeaderField: "Authorization") == nil)
     }
 
     @Test func openRouterIsNotSetUpWithoutAKey() {
-        #expect(!rewriter(Self.answer(""), key: nil).isSetUp)
-        #expect(!rewriter(Self.answer(""), key: "").isSetUp)
+        #expect(!rewriter(Self.answer(""), .openRouter(key: nil)).isSetUp)
+        #expect(!rewriter(Self.answer(""), .openRouter(key: "")).isSetUp)
         #expect(rewriter(Self.answer("")).isSetUp)
     }
 
     @Test func aLocalModelGetsMoreTime() {
-        let remote = rewriter(Self.answer("")), local = rewriter(Self.answer(""), url: URL(string: "http://localhost:1/v1")!)
+        let remote = rewriter(Self.answer("")), local = rewriter(Self.answer(""), Self.local)
         #expect(remote.timeLimit(for: .clean) == .seconds(3))
         #expect(local.timeLimit(for: .clean) > remote.timeLimit(for: .clean))
         #expect(local.timeLimit(for: .structured) > remote.timeLimit(for: .structured))

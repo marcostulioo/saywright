@@ -92,7 +92,7 @@ import ServiceManagement
         submenu("Dictation Key", KeyChord.allCases.map { chord in
             ActionItem(chord.title, isOn: chord == settings.chord) { [settings, keys] in
                 settings.chord = chord
-                keys.chord = chord
+                keys.filter.chord = chord
             }
         })
     }
@@ -181,8 +181,13 @@ import ServiceManagement
         address.widthAnchor.constraint(equalToConstant: 240).isActive = true
         grid.frame.size = grid.fittingSize
         guard ask("Local server", "Any OpenAI-compatible server on this Mac, such as Ollama or llama.cpp.", grid) else { return }
-        settings.localAddress = address.stringValue
-        settings.localModel = model.stringValue
+        let typed = address.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard LLMConfig.isOnThisMac(typed) else {
+            NSAlert(error: UserError("The address must be on this Mac, such as http://localhost:11434/v1")).runModal()
+            return
+        }
+        settings.localAddress = typed
+        settings.localModel = model.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         settings.usesLocalLLM = true
     }
 

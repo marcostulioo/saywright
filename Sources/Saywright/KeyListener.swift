@@ -4,30 +4,33 @@ import SaywrightCore
 /// Watches the keyboard through an event tap. It must be an active one, because Esc has to be
 /// kept from the terminal during a Dictation; that needs the Accessibility permission.
 @MainActor final class KeyListener {
-    /// Returns whether the key press must be kept from the focused app.
-    var onEvent: (KeyEvent, TimeInterval) -> Bool = { _, _ in false }
-    var chord: KeyChord { didSet { detector = KeyChordDetector(chord: chord) } }
-    private var detector: KeyChordDetector
+    let filter: KeyFilter
     private var tap: CFMachPort?
 
-    init(chord: KeyChord) {
-        self.chord = chord
-        detector = KeyChordDetector(chord: chord)
-    }
+    init(chord: KeyChord) { filter = KeyFilter(chord: chord) }
 
-    var isRunning: Bool { tap != nil }
+    /// The permission can be taken away at any time, which leaves a tap that hears nothing.
+    var isRunning: Bool { tap.map { CGEvent.tapIsEnabled(tap: $0) } == true && AXIsProcessTrusted() }
 
-    /// Returns false while the Accessibility permission is missing.
-    func start() -> Bool {
-        guard tap == nil else { return true }
-        let types: [CGEventType] = [.flagsChanged, .keyDown]
+    /// Starts listening unless it already is. Returns false while the Accessibility permission is missing.
+    @discardableResult func start() -> Bool {
+        if isRunning { return true }
+        if let tap {
+            CFMachPortInvalidate(tap)
+            self.tap = nil
+            catchUp()
+        }
+        guard AXIsProcessTrusted() else { return false }
+        let types: [CGEventType] = [.flagsChanged, .keyDown, .keyUp]
         let mask = types.reduce(CGEventMask(0)) { $0 | 1 << $1.rawValue }
         // The tap runs on the main run loop, so the callback is always on the main actor.
         let callback: CGEventTapCallBack = { _, type, event, context in
             let listener = Unmanaged<KeyListener>.fromOpaque(context!).takeUnretainedValue()
             let raw: RawKey? = switch type {
             case .flagsChanged: .modifiers(flags: event.flags.rawValue)
-            case .keyDown: .key(code: event.getIntegerValueField(.keyboardEventKeycode))
+            case .keyDown: .key(code: event.getIntegerValueField(.keyboardEventKeycode),
+                                isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0)
+            case .keyUp: .keyUp(code: event.getIntegerValueField(.keyboardEventKeycode))
             default: nil
             }
             let time = TimeInterval(event.timestamp) / 1_000_000_000
@@ -46,9 +49,14 @@ import SaywrightCore
     private func read(_ raw: RawKey?, at time: TimeInterval) -> Bool {
         guard let raw else {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            catchUp()
             return false
         }
-        guard let event = detector.read(raw) else { return false }
-        return onEvent(event, time)
+        return filter.read(raw, at: time)
+    }
+
+    /// Without this, a release lost while the tap was off would leave the microphone on.
+    private func catchUp() {
+        filter.catchUp(flags: CGEventSource.flagsState(.combinedSessionState).rawValue, at: ProcessInfo.processInfo.systemUptime)
     }
 }

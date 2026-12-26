@@ -40,20 +40,25 @@ import SaywrightCore
             indicator.show($0)
             if settings.playsSounds { sounds.play(for: $0) }
         }
-        keys.onEvent = { [engine] in engine.handle($0, at: $1) }
+        microphone.onStopped = { [engine] in engine.recordingStopped() }
+        keys.filter.onEvent = { [engine] in engine.handle($0, at: $1) }
         AVCaptureDevice.requestAccess(for: .audio) { _ in }
         startListening()
     }
 
     func applicationWillTerminate(_ notification: Notification) { server.stop() }
 
-    /// The Accessibility permission can be granted at any time, and nothing announces it.
+    /// The Accessibility permission can be granted or taken away at any time, and nothing announces it.
     private func startListening() {
-        if keys.start() { return }
-        let prompt = "AXTrustedCheckOptionPrompt" // kAXTrustedCheckOptionPrompt, which Swift 6 refuses as a global variable
-        AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+        if !keys.start() {
+            let prompt = "AXTrustedCheckOptionPrompt" // kAXTrustedCheckOptionPrompt, which Swift 6 refuses as a global variable
+            AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+        }
         Task {
-            while !keys.start() { try? await Task.sleep(for: .seconds(1)) }
+            while true {
+                try await Task.sleep(for: .seconds(1), tolerance: .seconds(1))
+                keys.start()
+            }
         }
     }
 }

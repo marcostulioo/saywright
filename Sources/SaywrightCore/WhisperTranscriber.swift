@@ -93,6 +93,8 @@ public typealias HTTPTransport = @Sendable (URLRequest) async throws -> (Data, H
         body.append(Data("\r\n--\(boundary)--\r\n".utf8))
         var request = URLRequest(url: url.appending(path: "inference"))
         request.httpMethod = "POST"
+        // Nothing arrives until the server has finished. Even a slow Mac is faster than the speech itself.
+        request.timeoutInterval = 60 + recording.duration
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         request.httpBody = body
         return request

@@ -56,6 +56,7 @@ public enum RewriteMode: String, Sendable {
 /// Finds the words a Dictation may contain.
 @MainActor public protocol VocabularySource: AnyObject {
     /// `folder` is where the User is working; nil when it is not known.
+    /// When its task is canceled it returns soon, with what it has found.
     func vocabulary(for folder: URL?) async -> Vocabulary
 }
 

@@ -1,22 +1,33 @@
 import Foundation
 
 public struct LLMConfig: Equatable, Sendable {
-    /// An OpenAI-compatible API: OpenRouter or a server on this Mac.
-    public var baseURL: URL
+    public enum Server: Equatable, Sendable {
+        case openRouter(key: String?)
+        /// An OpenAI-compatible server, at the address the User typed.
+        case local(address: String)
+    }
+    public var server: Server
     public var model: String
-    public var apiKey: String?
 
-    public init(baseURL: URL, model: String, apiKey: String?) {
-        self.baseURL = baseURL
+    public init(server: Server, model: String) {
+        self.server = server
         self.model = model
-        self.apiKey = apiKey
     }
 
-    var isOpenRouter: Bool { baseURL.scheme == "https" && baseURL.host() == "openrouter.ai" }
+    private static let openRouter = URL(string: "https://openrouter.ai/api/v1")!
+    var isLocal: Bool { if case .local = server { true } else { false } }
+
+    /// Where the API is. Nil for a local server that is not on this Mac: nothing may be sent then.
+    var baseURL: URL? {
+        switch server {
+        case .openRouter: Self.openRouter
+        case .local(let address): Self.isOnThisMac(address) ? URL(string: address) : nil
+        }
+    }
 
     /// 127.0.0.0/8 only as an address: "127.example.com" is a remote host.
-    var isLocal: Bool {
-        guard let host = baseURL.host() else { return false }
+    public static func isOnThisMac(_ address: String) -> Bool {
+        guard let url = URL(string: address), url.scheme == "http" || url.scheme == "https", let host = url.host() else { return false }
         return host == "localhost" || host == "::1" || host.wholeMatch(of: /127(\.\d{1,3}){3}/) != nil
     }
 }
@@ -33,8 +44,10 @@ public struct LLMConfig: Equatable, Sendable {
     }
 
     public var isSetUp: Bool {
-        let config = config()
-        return config.isLocal || config.apiKey?.isEmpty == false
+        switch config().server {
+        case .openRouter(let key): key?.isEmpty == false
+        case .local: true
+        }
     }
 
     public func timeLimit(for mode: RewriteMode) -> Duration {
@@ -100,24 +113,25 @@ public struct LLMConfig: Equatable, Sendable {
         let temperature = 0
         let provider: Provider?
         let reasoning: Reasoning?
+        /// Local models such as Qwen think by default, which would use up the time limit.
+        let reasoning_effort: String?
     }
 
     private static func request(for original: String, mode: RewriteMode, names: [String], _ config: LLMConfig) throws -> URLRequest {
-        guard config.isOpenRouter || config.isLocal else {
-            throw UserError("Text goes only to OpenRouter or to a server on this Mac")
-        }
+        guard let baseURL = config.baseURL else { throw UserError("The local server's address is not on this Mac") }
         let examples = RewritePrompt.examples(for: mode).flatMap {
             [Message(role: "user", content: RewritePrompt.mark($0)), Message(role: "assistant", content: $1)]
         }
         let messages = [Message(role: "system", content: RewritePrompt.instructions(for: mode) + RewritePrompt.offer(names))] + examples
             + [Message(role: "user", content: RewritePrompt.mark(original))]
-        var request = URLRequest(url: config.baseURL.appending(path: "chat/completions"))
+        var request = URLRequest(url: baseURL.appending(path: "chat/completions"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if config.isOpenRouter, let key = config.apiKey { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        if case .openRouter(let key?) = config.server { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
         request.httpBody = try JSONEncoder().encode(Body(model: config.model, messages: messages,
-                                                         provider: config.isOpenRouter ? .init() : nil,
-                                                         reasoning: config.isOpenRouter ? .init() : nil))
+                                                         provider: config.isLocal ? nil : .init(),
+                                                         reasoning: config.isLocal ? nil : .init(),
+                                                         reasoning_effort: config.isLocal ? "none" : nil))
         return request
     }
 }

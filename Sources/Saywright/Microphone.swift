@@ -13,13 +13,22 @@ import Synchronization
     var onLevel: (Double) -> Void = { _ in }
     /// The microphone to use; the system's when nil or unplugged.
     var deviceID: () -> String? = { nil }
+    /// The recording could not go on, because no microphone is left.
+    var onStopped: () -> Void = {}
     private var engine: AVAudioEngine?
+    private var changes: Task<Void, Never>?
     private var samples = SampleStore()
 
     func start() throws {
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
             throw UserError("Allow the microphone in System Settings")
         }
+        let samples = SampleStore()
+        try record(into: samples)
+        self.samples = samples
+    }
+
+    private func record(into samples: SampleStore) throws {
         let engine = AVAudioEngine()
         let input = engine.inputNode
         if let id = deviceID(), let device = Self.audioDevice(withUID: id) { try? input.auAudioUnit.setDeviceID(device) }
@@ -27,14 +36,31 @@ import Synchronization
         guard from.sampleRate > 0,
               let to = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: Double(Self.sampleRate), channels: 1, interleaved: true),
               let converter = AVAudioConverter(from: from, to: to) else { throw UserError("No microphone found") }
-        let samples = SampleStore()
         input.installTap(onBus: 0, bufferSize: 1024, format: from,
                          block: Self.collector(into: samples, converter: converter, format: to) { [weak self] level in
             Task { @MainActor in self?.onLevel(level) }
         })
         do { try engine.start() } catch { throw UserError("The microphone could not start") }
         self.engine = engine
-        self.samples = samples
+        changes?.cancel()
+        changes = Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: .AVAudioEngineConfigurationChange, object: engine).map({ _ in () }) {
+                self?.continueRecording(after: engine)
+            }
+        }
+    }
+
+    /// The engine stops by itself when the microphone is unplugged or changes format, as AirPods do.
+    /// The recording goes on with the microphone there is now, and keeps what it has.
+    private func continueRecording(after stopped: AVAudioEngine) {
+        guard engine === stopped, !stopped.isRunning else { return }
+        Self.end(stopped)
+        do {
+            try record(into: samples)
+        } catch {
+            engine = nil
+            onStopped()
+        }
     }
 
     static var available: [(id: String, name: String)] {
@@ -59,6 +85,7 @@ import Synchronization
         // Taken over first: the User may cancel and start another recording during the wait.
         let (engine, samples) = (self.engine, self.samples)
         self.engine = nil
+        changes?.cancel()
         try? await Task.sleep(for: Self.tail)
         Self.end(engine)
         let all = samples.all
@@ -68,6 +95,7 @@ import Synchronization
     func cancel() {
         Self.end(engine)
         engine = nil
+        changes?.cancel()
         samples = SampleStore()
     }
 

@@ -20,6 +20,8 @@ public enum AppFiles {
     private let voiceActivityModel: URL
     private let language: String
     private var process: Process?
+    /// Closing it ends the server.
+    private var lifeline: Pipe?
     private var address: URL?
 
     public init(model: URL = AppFiles.speechModel, voiceActivityModel: URL = AppFiles.voiceActivityModel, language: String = "pt") {
@@ -40,21 +42,18 @@ public enum AppFiles {
         }
         let port = try Self.freePort()
         let address = URL(string: "http://127.0.0.1:\(port)")!
-        let process = Process()
-        process.executableURL = URL(filePath: program)
         // The language is always set: without it this model tends to translate mixed speech into English.
-        process.arguments = [
+        let arguments = [
             "--model", model.path, "--language", language, "--host", "127.0.0.1", "--port", String(port),
             "--vad", "--vad-model", voiceActivityModel.path, "--suppress-nst",
         ]
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
+        let (process, lifeline) = try Self.tied(URL(filePath: program), arguments)
         self.process = process
+        self.lifeline = lifeline
         do {
             try await waitUntilReady(address, process)
         } catch {
-            process.terminate()
+            stop()
             throw error
         }
         self.address = address
@@ -62,7 +61,8 @@ public enum AppFiles {
     }
 
     public func stop() {
-        process?.terminate()
+        try? lifeline?.fileHandleForWriting.close()
+        lifeline = nil
         process = nil
         address = nil
     }
@@ -76,6 +76,30 @@ public enum AppFiles {
             try await Task.sleep(for: .milliseconds(50))
         }
         throw UserError("whisper-server took too long to start")
+    }
+
+    /// Runs a program that ends when `lifeline` closes. The kernel closes it when Saywright ends, even in a crash,
+    /// so the model is never left in memory.
+    nonisolated static func tied(_ program: URL, _ arguments: [String]) throws -> (process: Process, lifeline: Pipe) {
+        let script = """
+            exec 3<&0
+            "$@" 3<&- </dev/null &
+            program=$!
+            { read -r _ <&3; kill $program; } &
+            watcher=$!
+            exec 3<&-
+            wait $program
+            kill $watcher
+            """
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/sh")
+        process.arguments = ["-c", script, "sh", program.path] + arguments
+        let lifeline = Pipe()
+        process.standardInput = lifeline
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        return (process, lifeline)
     }
 
     private static func freePort() throws -> UInt16 {

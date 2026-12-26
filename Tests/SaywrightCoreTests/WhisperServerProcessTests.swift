@@ -34,3 +34,41 @@ struct WhisperServerProcessTests {
         await #expect(throws: UserError("Speech model not found. Run scripts/setup-models.sh")) { try await server.start() }
     }
 }
+
+struct TiedProcessTests {
+    func children(of process: Process) throws -> [pid_t] {
+        let pgrep = Process(), output = Pipe()
+        pgrep.executableURL = URL(filePath: "/usr/bin/pgrep")
+        pgrep.arguments = ["-P", String(process.processIdentifier), "sleep"]
+        pgrep.standardOutput = output
+        try pgrep.run()
+        let text = String(decoding: try output.fileHandleForReading.readToEnd() ?? Data(), as: UTF8.self)
+        pgrep.waitUntilExit()
+        return text.split(separator: "\n").compactMap { pid_t($0) }
+    }
+
+    func waitUntil(_ condition: () throws -> Bool) async rethrows -> Bool {
+        for _ in 0..<100 {
+            if try condition() { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return false
+    }
+
+    /// The kernel closes the pipe when Saywright ends, however that happens.
+    @Test func theServerEndsWithSaywright() async throws {
+        let (process, lifeline) = try WhisperServerProcess.tied(URL(filePath: "/bin/sleep"), ["60"])
+        defer { process.terminate() }
+        #expect(try await waitUntil { try !children(of: process).isEmpty })
+        let sleep = try #require(try children(of: process).first)
+        try lifeline.fileHandleForWriting.close()
+        #expect(await waitUntil { kill(sleep, 0) != 0 })
+        #expect(await waitUntil { !process.isRunning })
+    }
+
+    @Test func aServerThatStopsIsNoticed() async throws {
+        let (process, lifeline) = try WhisperServerProcess.tied(URL(filePath: "/usr/bin/false"), [])
+        defer { try? lifeline.fileHandleForWriting.close() }
+        #expect(await waitUntil { !process.isRunning })
+    }
+}

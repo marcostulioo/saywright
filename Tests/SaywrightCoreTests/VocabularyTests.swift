@@ -39,6 +39,14 @@ struct VocabularyTests {
         #expect(vocabulary.corrected(said) == expected)
     }
 
+    @Test func aCorrectionIsNotCorrectedAgain() {
+        let vocabulary = Vocabulary(dictionary: [
+            DictionaryTerm(term: "código", mistakes: ["code"]),
+            DictionaryTerm(term: "Claude Code", mistakes: ["cloud code"]),
+        ])
+        #expect(vocabulary.corrected("abre o cloud code e mostra o code") == "abre o Claude Code e mostra o código")
+    }
+
     // MARK: Names
 
     let names = ["useAuthToken", "auth-middleware.ts", "PaymentGateway", "feat/checkout-pix", "user_repository.py", "README.md"]
@@ -157,6 +165,24 @@ struct VocabularyTests {
         let link = root.appending(path: "mine/shop")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: repository)
         #expect(await !source(shared: ["mine"]).vocabulary(for: link).mayShareRepositoryNames)
+    }
+
+    /// Git lists links like any file, and reading one would give away names of a folder that was not allowed.
+    @Test func linkedFilesAreNotRead() async throws {
+        let secret = root.appending(path: "client.ts")
+        try "class ClientSecretThing {}".write(to: secret, atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(at: repository.appending(path: "src/types.ts"), withDestinationURL: secret)
+        let outside = root.appending(path: "outside")
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        try "class OutsideThing {}".write(to: outside.appending(path: "b.ts"), atomically: true, encoding: .utf8)
+        try write("lib/b.ts", "class InsideThing {}")
+        try git("add", "-A")
+        try FileManager.default.removeItem(at: repository.appending(path: "lib"))
+        try FileManager.default.createSymbolicLink(at: repository.appending(path: "lib"), withDestinationURL: outside)
+        let names = await source(shared: ["work"]).vocabulary(for: repository).repositoryNames
+        #expect(names.contains("TokenCache"))
+        #expect(!names.contains("ClientSecretThing"))
+        #expect(!names.contains("OutsideThing"))
     }
 
     @Test func outsideARepositoryOnlyTheDictionaryIsLeft() async throws {
