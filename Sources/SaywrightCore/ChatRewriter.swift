@@ -39,8 +39,8 @@ public struct LLMConfig: Equatable, Sendable {
 
     public var timeLimit: Duration { config().isLocal ? .seconds(10) : .seconds(3) }
 
-    public func rewrite(_ original: String) async throws -> String {
-        let (data, response) = try await send(Self.request(for: original, config()))
+    public func rewrite(_ original: String, names: [String]) async throws -> String {
+        let (data, response) = try await send(Self.request(for: original, names: names, config()))
         switch response.statusCode {
         case 200: break
         case 401: throw UserError("The API key was refused")
@@ -97,14 +97,14 @@ public struct LLMConfig: Equatable, Sendable {
         let reasoning: Reasoning?
     }
 
-    private static func request(for original: String, _ config: LLMConfig) throws -> URLRequest {
+    private static func request(for original: String, names: [String], _ config: LLMConfig) throws -> URLRequest {
         guard config.isOpenRouter || config.isLocal else {
             throw UserError("Text goes only to OpenRouter or to a server on this Mac")
         }
         let examples = RewritePrompt.cleanExamples.flatMap {
             [Message(role: "user", content: RewritePrompt.mark($0)), Message(role: "assistant", content: $1)]
         }
-        let messages = [Message(role: "system", content: RewritePrompt.clean)] + examples
+        let messages = [Message(role: "system", content: RewritePrompt.clean + RewritePrompt.offer(names))] + examples
             + [Message(role: "user", content: RewritePrompt.mark(original))]
         var request = URLRequest(url: config.baseURL.appending(path: "chat/completions"))
         request.httpMethod = "POST"

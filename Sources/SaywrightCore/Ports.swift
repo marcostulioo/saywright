@@ -27,8 +27,8 @@ public struct Recording: Equatable, Sendable {
 @MainActor public protocol Transcriber: AnyObject {
     /// Called when a Dictation starts, so a model that was unloaded comes back while the User speaks.
     func prepare()
-    /// The Original Text; empty when there was no speech.
-    func transcribe(_ recording: Recording) async throws -> String
+    /// The Original Text; empty when there was no speech. `hints` are words that may come up.
+    func transcribe(_ recording: Recording, hints: [String]) async throws -> String
 }
 
 /// Turns the Original Text into the Final Text with an LLM.
@@ -37,7 +37,14 @@ public struct Recording: Equatable, Sendable {
     var isSetUp: Bool { get }
     /// How long the User should wait before getting the Original Text instead.
     var timeLimit: Duration { get }
-    func rewrite(_ original: String) async throws -> String
+    /// `names` are the ones the speaker may have meant, spelled as they should be.
+    func rewrite(_ original: String, names: [String]) async throws -> String
+}
+
+/// Finds the words a Dictation may contain.
+@MainActor public protocol VocabularySource: AnyObject {
+    /// `folder` is where the User is working; nil when it is not known.
+    func vocabulary(for folder: URL?) async -> Vocabulary
 }
 
 /// Where the text goes: whatever is focused when it is ready.

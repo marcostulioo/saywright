@@ -32,6 +32,12 @@ import Security
         set { defaults.set(newValue, forKey: "localModel") }
     }
 
+    /// Repositories inside these folders may send names of files and symbols to the LLM. None by default.
+    var sharedFolders: [URL] {
+        get { (defaults.stringArray(forKey: "sharedFolders") ?? []).map { URL(filePath: $0) } }
+        set { defaults.set(newValue.map(\.path), forKey: "sharedFolders") }
+    }
+
     var hasAPIKey: Bool { savedKey?.isEmpty == false }
 
     func setAPIKey(_ key: String) throws {

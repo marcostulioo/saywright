@@ -18,10 +18,10 @@ struct WhisperServerProcessTests {
         let server = WhisperServerProcess()
         defer { server.stop() }
         let whisper = WhisperTranscriber(server: server, transport: urlSessionTransport)
-        let text = try await whisper.transcribe(speak("Adiciona um teste para a rota de login."))
+        let text = try await whisper.transcribe(speak("Adiciona um teste para a rota de login."), hints: [])
         #expect(text.lowercased().contains("rota de login"), "heard: \(text)")
         let silence = Recording(wav: wavFile(samples: Array(repeating: 0, count: 32_000), sampleRate: 16_000), duration: 2)
-        #expect(try await whisper.transcribe(silence) == "")
+        #expect(try await whisper.transcribe(silence, hints: []) == "")
         server.stop()
         #expect(server.url == nil)
     }

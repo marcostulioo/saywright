@@ -27,6 +27,7 @@ import SaywrightCore
         transcriber: WhisperTranscriber(server: server, transport: urlSessionTransport),
         rewriter: ChatRewriter(config: { [settings] in settings.llm }, transport: urlSessionTransport),
         target: FocusedApp(),
+        vocabulary: ProjectVocabulary(dictionaryFile: AppFiles.dictionary, sharedFolders: { [settings] in settings.sharedFolders }),
         history: history)
     private lazy var menu = StatusMenu(settings: settings, history: history, keys: keys)
 

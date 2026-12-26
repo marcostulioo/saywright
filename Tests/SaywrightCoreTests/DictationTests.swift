@@ -8,6 +8,7 @@ import Testing
     let target = FakeTarget()
     let clock = TestClock()
     let rewriter: FakeRewriter
+    let vocabulary = FakeVocabulary()
     let history = History(file: nil)
     let engine: DictationEngine
     let shown = Shown()
@@ -18,7 +19,7 @@ import Testing
         rewriter = FakeRewriter(clock: clock)
         rewriter.isSetUp = false // most tests are about what was heard; "Rewriting" turns it on
         engine = DictationEngine(recorder: recorder, transcriber: transcriber, rewriter: rewriter, target: target,
-                                 history: history, clock: clock)
+                                 vocabulary: vocabulary, history: history, clock: clock)
         engine.onIndicator = { [shown] in shown.all.append($0) }
     }
 
@@ -313,5 +314,41 @@ import Testing
         hold()
         await engine.finishProcessing()
         #expect(history.entries.isEmpty)
+    }
+
+    // MARK: Vocabulary
+
+    @Test func theVocabularyComesFromTheFolderWhereTheDictationStarted() async {
+        let folder = URL(filePath: "/projects/shop")
+        target.current = Focus(id: "t1", kind: .terminal, folder: folder)
+        vocabulary.result = Vocabulary(dictionary: [DictionaryTerm(term: "Vitest", mistakes: [])])
+        hold()
+        await engine.finishProcessing()
+        #expect(vocabulary.folders == [folder])
+        #expect(transcriber.hints == ["Vitest"])
+    }
+
+    @Test func knownMistakesAreFixedEvenWithoutAnLLM() async {
+        vocabulary.result = Vocabulary(dictionary: [DictionaryTerm(term: "Vitest", mistakes: ["vai teste"])])
+        transcriber.result = .success("Roda o vai teste agora")
+        hold()
+        await engine.finishProcessing()
+        #expect(target.text == "Roda o Vitest agora")
+    }
+
+    @Test func theLLMGetsTheNamesTheUserMayHaveSaid() async {
+        rewriter.isSetUp = true
+        vocabulary.result = Vocabulary(repositoryNames: ["useAuthToken", "PaymentGateway"], mayShareRepositoryNames: true)
+        transcriber.result = .success("corrige o use auth token")
+        hold()
+        await engine.finishProcessing()
+        #expect(rewriter.names == ["useAuthToken"])
+    }
+
+    @Test func aFocusThatCannotBeReadDoesNotStopTheRecording() async {
+        target.focusError = UserError("no")
+        hold()
+        await engine.finishProcessing()
+        #expect(vocabulary.folders == [nil])
     }
 }

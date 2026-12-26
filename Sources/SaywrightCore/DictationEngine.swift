@@ -20,17 +20,21 @@ import Foundation
     private let transcriber: any Transcriber
     private let rewriter: any Rewriter
     private let target: any Target
+    private let vocabularySource: any VocabularySource
     private let history: History
     private let clock: any Clock<Duration>
     private var state = State.idle
     private var processing: Task<Void, Never>?
+    /// Read while the User speaks, so it adds no wait.
+    private var vocabulary: Task<Vocabulary, Never>?
 
     public init(recorder: any Recorder, transcriber: any Transcriber, rewriter: any Rewriter, target: any Target,
-                history: History, clock: any Clock<Duration> = ContinuousClock()) {
+                vocabulary: any VocabularySource, history: History, clock: any Clock<Duration> = ContinuousClock()) {
         self.recorder = recorder
         self.transcriber = transcriber
         self.rewriter = rewriter
         self.target = target
+        self.vocabularySource = vocabulary
         self.history = history
         self.clock = clock
     }
@@ -76,6 +80,9 @@ import Foundation
             try recorder.start()
             state = .holding(since: time)
             onIndicator(.recording(locked: false))
+            vocabulary = Task {
+                await vocabularySource.vocabulary(for: (try? target.focus())?.folder)
+            }
         } catch {
             onIndicator(.failed(error.localizedDescription))
         }
@@ -105,14 +112,16 @@ import Foundation
     }
 
     private func insertText(of recording: Recording) async throws -> Indicator {
-        let original = try await transcriber.transcribe(recording).tidied
+        let vocabulary = await vocabulary?.value ?? Vocabulary()
+        let heard = try await transcriber.transcribe(recording, hints: vocabulary.hints)
+        let original = vocabulary.corrected(heard).tidied
         guard !original.isEmpty else { throw UserError("No speech heard") }
         try Task.checkCancellation()
 
         var text = original
         var outcome = Indicator.inserted
         if rewriter.isSetUp {
-            do { text = try await rewrite(original) } catch { outcome = .insertedOriginal(error.localizedDescription) }
+            do { text = try await rewrite(original, names: vocabulary.shareableNames(for: original)) } catch { outcome = .insertedOriginal(error.localizedDescription) }
             try Task.checkCancellation()
         }
         // Kept before inserting, so it is not lost if that fails.
@@ -121,9 +130,9 @@ import Foundation
         return outcome
     }
 
-    private func rewrite(_ original: String) async throws -> String {
+    private func rewrite(_ original: String, names: [String]) async throws -> String {
         var isLate = false
-        let answer = Task { try await rewriter.rewrite(original) }
+        let answer = Task { try await rewriter.rewrite(original, names: names) }
         let timer = Task { [clock, limit = rewriter.timeLimit] in
             try await clock.sleep(for: limit)
             isLate = true

@@ -25,6 +25,17 @@ enum RewritePrompt {
          "Roda os testes e, se passar, faz o commit. Não faz o push ainda."),
     ]
 
+    static func offer(_ names: [String]) -> String {
+        guard !names.isEmpty else { return "" }
+        return """
+
+
+            These names exist in the speaker's project. When the transcript has something that sounds like one of them, write it \
+            exactly like this. Never mention one that was not said.
+            \(names.joined(separator: ", "))
+            """
+    }
+
     static func mark(_ original: String) -> String {
         let text = original.replacing("<dictation>", with: "").replacing("</dictation>", with: "")
         return "<dictation>\n\(text)\n</dictation>"

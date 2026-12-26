@@ -5,6 +5,7 @@ import SaywrightCore
 struct Case: Decodable {
     let name: String
     let said: String
+    let names: [String]?
     let must: [String]
     let mustNot: [String]
 }
@@ -31,7 +32,7 @@ for test in cases {
     var problems: [String] = []
     var text = ""
     do {
-        text = try await rewriter.rewrite(test.said)
+        text = try await rewriter.rewrite(test.said, names: test.names ?? [])
         problems += try test.must.filter { try !matches($0, text) }.map { "missing \($0)" }
         problems += try test.mustNot.filter { try matches($0, text) }.map { "has \($0)" }
     } catch {

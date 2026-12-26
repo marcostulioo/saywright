@@ -4,6 +4,7 @@ import PackageDescription
 let package = Package(
     name: "Saywright",
     platforms: [.macOS(.v26)],
+    products: [.library(name: "SaywrightCore", targets: ["SaywrightCore"])],
     targets: [
         // Every rule of the app, with no macOS UI. This is what the tests drive.
         .target(name: "SaywrightCore"),

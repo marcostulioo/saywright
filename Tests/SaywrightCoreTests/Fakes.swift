@@ -46,9 +46,20 @@ import Testing
     var prepared = 0
     let gate = Gate()
     func prepare() { prepared += 1 }
-    func transcribe(_ recording: Recording) async throws -> String {
+    var hints: [String] = []
+    func transcribe(_ recording: Recording, hints: [String]) async throws -> String {
+        self.hints = hints
         await gate.pass()
         return try result.get()
+    }
+}
+
+@MainActor final class FakeVocabulary: VocabularySource {
+    var result = Vocabulary()
+    var folders: [URL?] = []
+    func vocabulary(for folder: URL?) async -> Vocabulary {
+        folders.append(folder)
+        return result
     }
 }
 
@@ -61,7 +72,9 @@ import Testing
     var delay = Duration.zero
     var received: [String] = []
     init(clock: TestClock) { self.clock = clock }
-    func rewrite(_ original: String) async throws -> String {
+    var names: [String] = []
+    func rewrite(_ original: String, names: [String]) async throws -> String {
+        self.names = names
         received.append(original)
         if delay > .zero { try await clock.sleep(for: delay) }
         return try result.get()

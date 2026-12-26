@@ -94,7 +94,7 @@ final class FakeHTTP: Sendable {
 
     @Test func theAudioGoesToTheLocalServerAsAFile() async throws {
         let http = FakeHTTP(.success((200, #"{"text": " Cria um hook.\n"}"#)))
-        let text = try await transcriber(http).transcribe(recording)
+        let text = try await transcriber(http).transcribe(recording, hints: [])
         #expect(text == "Cria um hook.")
         let request = try #require(http.requests.first)
         #expect(request.url?.absoluteString == "http://127.0.0.1:9/inference")
@@ -103,62 +103,76 @@ final class FakeHTTP: Sendable {
         #expect(body.contains("WAVDATA"))
     }
 
+    @Test func hintsGoAlongAsThePrompt() async throws {
+        let http = FakeHTTP(.success((200, #"{"text": "oi"}"#)))
+        _ = try await transcriber(http).transcribe(recording, hints: ["Vitest", "useAuth"])
+        let body = String(decoding: http.requests.first?.httpBody ?? Data(), as: UTF8.self)
+        #expect(body.contains("name=\"prompt\"\r\n\r\nVitest, useAuth\r\n"))
+    }
+
+    @Test func withoutHintsThereIsNoPrompt() async throws {
+        let http = FakeHTTP(.success((200, #"{"text": "oi"}"#)))
+        _ = try await transcriber(http).transcribe(recording, hints: [])
+        let body = String(decoding: http.requests.first?.httpBody ?? Data(), as: UTF8.self)
+        #expect(!body.contains("prompt"))
+    }
+
     /// whisper-server puts each segment on its own line.
     @Test func segmentsBecomeOneParagraph() async throws {
         let http = FakeHTTP(.success((200, #"{"text": " Cria um hook\n que faz debounce.\n"}"#)))
-        #expect(try await transcriber(http).transcribe(recording) == "Cria um hook que faz debounce.")
+        #expect(try await transcriber(http).transcribe(recording, hints: []) == "Cria um hook que faz debounce.")
     }
 
     /// It also breaks segments in the middle of a word; only a new word starts with a space.
     @Test func aWordSplitBetweenSegmentsIsJoined() async throws {
         let http = FakeHTTP(.success((200, #"{"text": " Preciso refa\ntorar isso.\n"}"#)))
-        #expect(try await transcriber(http).transcribe(recording) == "Preciso refatorar isso.")
+        #expect(try await transcriber(http).transcribe(recording, hints: []) == "Preciso refatorar isso.")
     }
 
     @Test(arguments: ["[BLANK_AUDIO]", "[Música]", "(risos)", "*suspiro*", "..."])
     func soundsThatAreNotSpeechAreDropped(noise: String) async throws {
         let http = FakeHTTP(.success((200, "{\"text\": \" \(noise)\\n\"}")))
-        #expect(try await transcriber(http).transcribe(recording) == "")
+        #expect(try await transcriber(http).transcribe(recording, hints: []) == "")
     }
 
     @Test func parenthesesInsideSpeechStay() async throws {
         let http = FakeHTTP(.success((200, #"{"text": "chama useEffect (o hook) aqui"}"#)))
-        #expect(try await transcriber(http).transcribe(recording) == "chama useEffect (o hook) aqui")
+        #expect(try await transcriber(http).transcribe(recording, hints: []) == "chama useEffect (o hook) aqui")
     }
 
     @Test func aServerErrorIsReported() async {
         await #expect(throws: UserError("Transcription failed (HTTP 500)")) {
-            try await transcriber(FakeHTTP(.success((500, "boom")))).transcribe(recording)
+            try await transcriber(FakeHTTP(.success((500, "boom")))).transcribe(recording, hints: [])
         }
     }
 
     @Test func preparingLoadsTheModelOnce() async throws {
         let whisper = transcriber(FakeHTTP(.success((200, #"{"text": "oi"}"#))))
         whisper.prepare()
-        _ = try await whisper.transcribe(recording)
-        _ = try await whisper.transcribe(recording)
+        _ = try await whisper.transcribe(recording, hints: [])
+        _ = try await whisper.transcribe(recording, hints: [])
         #expect(server.starts == 1)
     }
 
     @Test func aServerThatDiedIsStartedAgain() async throws {
         let whisper = transcriber(FakeHTTP(.success((200, #"{"text": "oi"}"#))))
-        _ = try await whisper.transcribe(recording)
+        _ = try await whisper.transcribe(recording, hints: [])
         server.url = nil
-        _ = try await whisper.transcribe(recording)
+        _ = try await whisper.transcribe(recording, hints: [])
         #expect(server.starts == 2)
     }
 
     @Test func aFailedStartIsTriedAgainNextTime() async throws {
         let whisper = transcriber(FakeHTTP(.success((200, #"{"text": "oi"}"#))))
         server.error = UserError("no model")
-        await #expect(throws: UserError("no model")) { try await whisper.transcribe(recording) }
+        await #expect(throws: UserError("no model")) { try await whisper.transcribe(recording, hints: []) }
         server.error = nil
-        #expect(try await whisper.transcribe(recording) == "oi")
+        #expect(try await whisper.transcribe(recording, hints: []) == "oi")
     }
 
     @Test func theModelLeavesMemoryAfterTenIdleMinutes() async throws {
         let whisper = transcriber(FakeHTTP(.success((200, #"{"text": "oi"}"#))))
-        _ = try await whisper.transcribe(recording)
+        _ = try await whisper.transcribe(recording, hints: [])
         await clock.advance(by: .seconds(599))
         #expect(server.stops == 0)
         await clock.advance(by: .seconds(1))
@@ -167,9 +181,9 @@ final class FakeHTTP: Sendable {
 
     @Test func usingItAgainRestartsTheIdleTime() async throws {
         let whisper = transcriber(FakeHTTP(.success((200, #"{"text": "oi"}"#))))
-        _ = try await whisper.transcribe(recording)
+        _ = try await whisper.transcribe(recording, hints: [])
         await clock.advance(by: .seconds(599))
-        _ = try await whisper.transcribe(recording)
+        _ = try await whisper.transcribe(recording, hints: [])
         await clock.advance(by: .seconds(599))
         #expect(server.stops == 0)
     }

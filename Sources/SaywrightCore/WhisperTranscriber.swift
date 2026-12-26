@@ -36,7 +36,7 @@ public typealias HTTPTransport = @Sendable (URLRequest) async throws -> (Data, H
         }
     }
 
-    public func transcribe(_ recording: Recording) async throws -> String {
+    public func transcribe(_ recording: Recording, hints: [String]) async throws -> String {
         transcribing += 1
         idle?.cancel()
         defer {
@@ -44,7 +44,7 @@ public typealias HTTPTransport = @Sendable (URLRequest) async throws -> (Data, H
             stopWhenIdle()
         }
         let url = try await runningServer()
-        let (data, response) = try await transport(Self.request(for: recording, to: url))
+        let (data, response) = try await transport(Self.request(for: recording, hints: hints, to: url))
         guard response.statusCode == 200 else { throw UserError("Transcription failed (HTTP \(response.statusCode))") }
         return Self.speech(in: try JSONDecoder().decode(Answer.self, from: data).text ?? "")
     }
@@ -69,10 +69,14 @@ public typealias HTTPTransport = @Sendable (URLRequest) async throws -> (Data, H
 
     private struct Answer: Decodable { let text: String? }
 
-    private static func request(for recording: Recording, to url: URL) -> URLRequest {
+    private static func request(for recording: Recording, hints: [String], to url: URL) -> URLRequest {
         let boundary = "saywright-\(UUID().uuidString)"
         var body = Data()
-        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\njson\r\n".utf8))
+        func append(field: String, _ value: String) {
+            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(field)\"\r\n\r\n\(value)\r\n".utf8))
+        }
+        append(field: "response_format", "json")
+        if !hints.isEmpty { append(field: "prompt", hints.joined(separator: ", ")) }
         body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dictation.wav\"\r\nContent-Type: audio/wav\r\n\r\n".utf8))
         body.append(recording.wav)
         body.append(Data("\r\n--\(boundary)--\r\n".utf8))

@@ -1,0 +1,175 @@
+import Foundation
+import Testing
+@testable import SaywrightCore
+
+struct VocabularyTests {
+    // MARK: Dictionary file
+
+    @Test func eachLineIsATermAndItsMistakes() {
+        let text = """
+        # my terms
+        Vitest: vai teste, vitas
+
+        Ghostty
+          useAuth :  use alf ,
+        """
+        #expect(parseDictionary(text) == [
+            DictionaryTerm(term: "Vitest", mistakes: ["vai teste", "vitas"]),
+            DictionaryTerm(term: "Ghostty", mistakes: []),
+            DictionaryTerm(term: "useAuth", mistakes: ["use alf"]),
+        ])
+    }
+
+    // MARK: Mistakes
+
+    let vocabulary = Vocabulary(dictionary: [
+        DictionaryTerm(term: "Vitest", mistakes: ["vai teste", "vitas"]),
+        DictionaryTerm(term: "hook", mistakes: ["rook"]),
+        DictionaryTerm(term: "C$1", mistakes: ["cê um"]),
+    ])
+
+    @Test(arguments: [
+        ("Roda o Vai Teste.", "Roda o Vitest."),
+        ("cria um rook, outro rook", "cria um hook, outro hook"),
+        ("rookie não muda, nem brook", "rookie não muda, nem brook"),
+        ("usa ce um aqui", "usa C$1 aqui"),
+        ("vai  teste", "Vitest"),
+    ])
+    func mistakesAreReplacedAsWholeWords(said: String, expected: String) {
+        #expect(vocabulary.corrected(said) == expected)
+    }
+
+    // MARK: Names
+
+    let names = ["useAuthToken", "auth-middleware.ts", "PaymentGateway", "feat/checkout-pix", "user_repository.py", "README.md"]
+
+    func found(_ text: String) -> [String] {
+        Vocabulary(repositoryNames: names, mayShareRepositoryNames: true).shareableNames(for: text)
+    }
+
+    @Test(arguments: [
+        ("corrige o use auth token", "useAuthToken"),
+        ("mexe no auth middleware", "auth-middleware.ts"),
+        ("abre o peimente gateway", "PaymentGateway"),
+        ("tá na branch feat checkout pix", "feat/checkout-pix"),
+        ("olha o user repositori", "user_repository.py"),
+        ("atualiza o read me", "README.md"),
+        ("usa o useAuthToken", "useAuthToken"),
+    ])
+    func namesAreFoundByHowTheySound(said: String, name: String) {
+        #expect(found(said).first == name)
+    }
+
+    @Test func unrelatedNamesAreLeftOut() {
+        #expect(found("muda a cor do botão de salvar").isEmpty)
+    }
+
+    @Test func onlyAFewNamesAreShared() {
+        let many = (0..<500).map { "useAuthToken\($0)" }
+        let shared = Vocabulary(repositoryNames: many, mayShareRepositoryNames: true).shareableNames(for: "use auth token")
+        #expect(!shared.isEmpty && shared.count <= 30)
+    }
+
+    @Test func repositoryNamesStayOnTheMacUnlessAllowed() {
+        let vocabulary = Vocabulary(dictionary: [DictionaryTerm(term: "Vitest", mistakes: [])], repositoryNames: names)
+        #expect(vocabulary.shareableNames(for: "use auth token no vitest") == ["Vitest"])
+    }
+
+    // MARK: Hints for the speech model
+
+    @Test func hintsPutTheDictionaryFirstAndFitThePrompt() {
+        let many = (0..<500).map { "someLongName\($0)" }
+        let hints = Vocabulary(dictionary: [DictionaryTerm(term: "Vitest", mistakes: [])], repositoryNames: many).hints
+        #expect(hints.first == "Vitest")
+        #expect(hints.count > 1)
+        #expect(hints.joined(separator: ", ").count <= 500)
+    }
+
+    @Test func aBigRepositoryIsSearchedQuickly() {
+        let many = (0..<4000).map { "handle\(["Payment", "Invoice", "Customer", "Session"][$0 % 4])Event\($0)" }
+        let text = String(repeating: "preciso que o serviço de pagamento valide o evento do cliente ", count: 20)
+        let start = ContinuousClock.now
+        _ = Vocabulary(repositoryNames: many, mayShareRepositoryNames: true).shareableNames(for: text)
+        #expect(ContinuousClock.now - start < .seconds(3)) // a debug build; release is many times faster
+    }
+}
+
+@MainActor struct ProjectVocabularyTests {
+    let root = FileManager.default.temporaryDirectory.appending(path: "saywright-\(UUID().uuidString)")
+    var repository: URL { root.appending(path: "work/shop") }
+    var dictionary: URL { root.appending(path: "dictionary.txt") }
+
+    init() throws {
+        try write("src/auth-middleware.ts", "export function validateSession(secretArgument) {}\nconst data = 'hunter2SecretValue'\nclass TokenCache {}")
+        try write("src/ignored.log", "class NeverCommitted {}")
+        try write(".gitignore", "*.log")
+        try git("init", "-q", "-b", "feat/checkout-pix")
+        try git("add", "-A")
+    }
+
+    func write(_ path: String, _ text: String) throws {
+        let file = repository.appending(path: path)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: file, atomically: true, encoding: .utf8)
+    }
+
+    func git(_ arguments: String...) throws {
+        let process = try Process.run(URL(filePath: "/usr/bin/git"), arguments: ["-C", repository.path] + arguments)
+        process.waitUntilExit()
+        #expect(process.terminationStatus == 0)
+    }
+
+    func source(shared: [String] = []) -> ProjectVocabulary {
+        ProjectVocabulary(dictionaryFile: dictionary, sharedFolders: { shared.map { root.appending(path: $0) } })
+    }
+
+    @Test func aRepositoryGivesItsBranchFilesAndSymbols() async {
+        let names = await source().vocabulary(for: repository.appending(path: "src")).repositoryNames
+        #expect(names.first == "feat/checkout-pix")
+        #expect(Set(names).isSuperset(of: ["auth-middleware.ts", "validateSession", "TokenCache"]))
+    }
+
+    /// Only the first names fit in the speech model's prompt, and the User talks about what they are working on.
+    @Test func whatWasEditedLastComesFirst() async throws {
+        try write("src/a-old.ts", "class OldThing {}")
+        try write("src/z-new.ts", "class NewThing {}")
+        for (file, age) in [("src/a-old.ts", 5000.0), ("src/auth-middleware.ts", 4000), (".gitignore", 6000), ("src/z-new.ts", 0)] {
+            try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-age)], ofItemAtPath: repository.appending(path: file).path)
+        }
+        let names = await source().vocabulary(for: repository).repositoryNames
+        #expect(names.prefix(4) == ["feat/checkout-pix", "z-new.ts", "NewThing", "auth-middleware.ts"])
+    }
+
+    @Test func fileContentsAreNotNames() async {
+        let names = await source().vocabulary(for: repository).repositoryNames
+        #expect(!names.contains { $0.contains("hunter2") || $0 == "secretArgument" })
+        #expect(!names.contains("NeverCommitted"))
+        #expect(!names.contains("data"), "a plain word needs no help with its spelling")
+    }
+
+    @Test(arguments: [([], false), (["work"], true), (["work/shop"], true), (["wor"], false), (["work/shop/src"], false)])
+    func namesAreSharedOnlyFromAllowedFolders(shared: [String], allowed: Bool) async {
+        #expect(await source(shared: shared).vocabulary(for: repository).mayShareRepositoryNames == allowed)
+    }
+
+    @Test func aLinkIntoAnotherFolderIsNotAllowed() async throws {
+        try FileManager.default.createDirectory(at: root.appending(path: "mine"), withIntermediateDirectories: true)
+        let link = root.appending(path: "mine/shop")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: repository)
+        #expect(await !source(shared: ["mine"]).vocabulary(for: link).mayShareRepositoryNames)
+    }
+
+    @Test func outsideARepositoryOnlyTheDictionaryIsLeft() async throws {
+        try "Vitest: vitas".write(to: dictionary, atomically: true, encoding: .utf8)
+        for folder in [root, nil] {
+            #expect(await source().vocabulary(for: folder) == Vocabulary(dictionary: [DictionaryTerm(term: "Vitest", mistakes: ["vitas"])]))
+        }
+    }
+
+    @Test func changesToTheDictionaryApplyAtOnce() async throws {
+        let source = source()
+        #expect(await source.vocabulary(for: nil).dictionary.isEmpty)
+        try "Vitest".write(to: dictionary, atomically: true, encoding: .utf8)
+        #expect(await source.vocabulary(for: nil).dictionary.count == 1)
+    }
+}

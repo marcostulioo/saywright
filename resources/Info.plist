@@ -11,6 +11,8 @@
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSUIElement</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>Saywright listens while you hold the dictation key. The audio is transcribed on this Mac and never saved.</string>
+  <key>NSDesktopFolderUsageDescription</key><string>Saywright reads the names of files and symbols in the project you are working on, to spell them right.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>Saywright reads the names of files and symbols in the project you are working on, to spell them right.</string>
   <key>NSAppleEventsUsageDescription</key><string>Saywright types your dictation into the Ghostty terminal you are using.</string>
 </dict>
 </plist>

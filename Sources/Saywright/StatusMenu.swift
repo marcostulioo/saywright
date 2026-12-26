@@ -27,7 +27,7 @@ import SaywrightCore
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.items = status + [.separator(), historyItem, .separator(), keyItem, llmItem, .separator()]
+        menu.items = status + [.separator(), historyItem, .separator(), keyItem, llmItem, vocabularyItem, .separator()]
         menu.addItem(NSMenuItem(title: "Quit Saywright", action: #selector(NSApplication.terminate), keyEquivalent: "q"))
     }
 
@@ -102,6 +102,38 @@ import SaywrightCore
             ActionItem("OpenRouter API Key…") { [weak self] in self?.askForAPIKey() },
             ActionItem("Local Server…") { [weak self] in self?.askForLocalServer() },
         ])
+    }
+
+    private var vocabularyItem: NSMenuItem {
+        let folders = settings.sharedFolders
+        var items = [ActionItem("Edit Personal Dictionary…") { Self.openDictionary() }, .separator()]
+        items.append(info(folders.isEmpty ? "Project names never leave this Mac" : "Project names go to the LLM only from:"))
+        items += folders.map { folder in
+            let item = ActionItem((folder.path as NSString).abbreviatingWithTildeInPath, isOn: true) { [settings] in
+                settings.sharedFolders.removeAll { $0 == folder }
+            }
+            item.toolTip = "Click to stop sharing"
+            return item
+        }
+        items.append(ActionItem("Share Names from a Folder…") { [settings] in
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = false
+            panel.canChooseDirectories = true
+            panel.message = "Names of files and symbols in this folder may be sent to the LLM. File contents never are."
+            NSApp.activate()
+            if panel.runModal() == .OK, let folder = panel.url, !settings.sharedFolders.contains(folder) { settings.sharedFolders.append(folder) }
+        })
+        return submenu("Vocabulary", items)
+    }
+
+    private static func openDictionary() {
+        let file = AppFiles.dictionary
+        if !FileManager.default.fileExists(atPath: file.path) {
+            let example = "# One term per line, with how it tends to come out wrong:\n# Vitest: vai teste, vitas\n"
+            try? FileManager.default.createDirectory(at: AppFiles.folder, withIntermediateDirectories: true)
+            try? example.write(to: file, atomically: true, encoding: .utf8)
+        }
+        NSWorkspace.shared.open(file)
     }
 
     private func askForAPIKey() {

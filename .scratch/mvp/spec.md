@@ -167,7 +167,7 @@ Short speech is only cleaned. Long speech becomes a structured prompt. Names fro
 
 - The working directory reported by Ghostty identifies the repository.
 - Only the names most likely for a Dictation are used. The local transcriber may use them in any folder.
-- They go to the Rewriter only in allowed folders. `~/Desktop/pessoal` is allowed by default and every other folder is not.
+- They go to the Rewriter only in folders the User allowed in the menu. None is allowed by default, so the public app shares nothing on its own; on the User's Mac, `~/Desktop/pessoal` is allowed.
 
 ### Insertion
 
