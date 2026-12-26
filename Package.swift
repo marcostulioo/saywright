@@ -9,6 +9,8 @@ let package = Package(
         .target(name: "SaywrightCore"),
         // Thin macOS adapters and the menu bar shell.
         .executableTarget(name: "Saywright", dependencies: ["SaywrightCore"]),
+        // Runs the real LLM on fixed dictations: scripts/eval-rewrite.sh
+        .executableTarget(name: "SaywrightEval", dependencies: ["SaywrightCore"]),
         .testTarget(name: "SaywrightCoreTests", dependencies: ["SaywrightCore"]),
     ]
 )

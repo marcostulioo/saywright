@@ -18,14 +18,21 @@ import Foundation
 
     private let recorder: any Recorder
     private let transcriber: any Transcriber
+    private let rewriter: any Rewriter
     private let target: any Target
+    private let history: History
+    private let clock: any Clock<Duration>
     private var state = State.idle
     private var processing: Task<Void, Never>?
 
-    public init(recorder: any Recorder, transcriber: any Transcriber, target: any Target) {
+    public init(recorder: any Recorder, transcriber: any Transcriber, rewriter: any Rewriter, target: any Target,
+                history: History, clock: any Clock<Duration> = ContinuousClock()) {
         self.recorder = recorder
         self.transcriber = transcriber
+        self.rewriter = rewriter
         self.target = target
+        self.history = history
+        self.clock = clock
     }
 
     /// Returns whether the key press must be kept from the focused app.
@@ -86,8 +93,7 @@ import Foundation
         processing = Task {
             let outcome: Indicator
             do {
-                try await transcribeAndInsert(await recorder.stop())
-                outcome = .inserted
+                outcome = try await insertText(of: await recorder.stop())
             } catch {
                 outcome = .failed(error.localizedDescription)
             }
@@ -98,16 +104,54 @@ import Foundation
         }
     }
 
-    private func transcribeAndInsert(_ recording: Recording) async throws {
-        let text = try await transcriber.transcribe(recording)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacing(/\n{3,}/, with: "\n\n")
-        guard !text.isEmpty else { throw UserError("No speech heard") }
+    private func insertText(of recording: Recording) async throws -> Indicator {
+        let original = try await transcriber.transcribe(recording).tidied
+        guard !original.isEmpty else { throw UserError("No speech heard") }
         try Task.checkCancellation()
+
+        var text = original
+        var outcome = Indicator.inserted
+        if rewriter.isSetUp {
+            do { text = try await rewrite(original) } catch { outcome = .insertedOriginal(error.localizedDescription) }
+            try Task.checkCancellation()
+        }
+        // Kept before inserting, so it is not lost if that fails.
+        history.add(original: original, final: text)
+        try await insert(text)
+        return outcome
+    }
+
+    private func rewrite(_ original: String) async throws -> String {
+        var isLate = false
+        let answer = Task { try await rewriter.rewrite(original) }
+        let timer = Task { [clock, limit = rewriter.timeLimit] in
+            try await clock.sleep(for: limit)
+            isLate = true
+            answer.cancel()
+        }
+        defer { timer.cancel() }
+        let final: String
+        do {
+            final = try await withTaskCancellationHandler { try await answer.value } onCancel: { answer.cancel() }.tidied
+        } catch {
+            throw isLate ? UserError("The LLM took too long") : error
+        }
+        guard !final.isEmpty else { throw UserError("The LLM gave no text") }
+        return final
+    }
+
+    private func insert(_ text: String) async throws {
         guard let focus = try target.focus() else { throw UserError("No app to insert into") }
         for part in focus.kind == .terminal ? terminalParts(of: text) : [text] {
             try Task.checkCancellation()
             try await target.insert(part, into: focus)
         }
+    }
+}
+
+private extension String {
+    /// No space around it and at most one blank line in a row.
+    var tidied: String {
+        trimmingCharacters(in: .whitespacesAndNewlines).replacing(/\n{3,}/, with: "\n\n")
     }
 }

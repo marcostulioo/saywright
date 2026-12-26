@@ -1,0 +1,188 @@
+import AppKit
+import AVFoundation
+import SaywrightCore
+
+/// The menu bar item: what to do, what is missing, the history and the settings.
+@MainActor final class StatusMenu: NSObject, NSMenuDelegate {
+    private static let entriesShown = 25
+
+    private let settings: Settings
+    private let history: History
+    private let keys: KeyListener
+    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+
+    init(settings: Settings, history: History, keys: KeyListener) {
+        self.settings = settings
+        self.history = history
+        self.keys = keys
+    }
+
+    func install() {
+        statusItem.button?.image = NSImage(systemSymbolName: "text.bubble", accessibilityDescription: "Saywright")
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.delegate = self
+        statusItem.menu = menu
+        installEditShortcuts()
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.items = status + [.separator(), historyItem, .separator(), keyItem, llmItem, .separator()]
+        menu.addItem(NSMenuItem(title: "Quit Saywright", action: #selector(NSApplication.terminate), keyEquivalent: "q"))
+    }
+
+    // MARK: Status
+
+    private var status: [NSMenuItem] {
+        var problems: [NSMenuItem] = []
+        if !keys.isRunning {
+            problems.append(ActionItem("Allow Accessibility, to hear the key…") { Self.openPrivacySettings("Privacy_Accessibility") })
+        }
+        if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized {
+            problems.append(ActionItem("Allow the Microphone, to hear you…") { Self.openPrivacySettings("Privacy_Microphone") })
+        }
+        if !problems.isEmpty { return problems }
+        var items = [info("Hold \(settings.chord.title) to dictate"), info("Tap it to lock, Esc to cancel")]
+        if !settings.usesLocalLLM, !settings.hasAPIKey {
+            items.append(ActionItem("Add an API key to clean up what you say…") { [weak self] in self?.askForAPIKey() })
+        }
+        return items
+    }
+
+    private static func openPrivacySettings(_ pane: String) {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!)
+    }
+
+    // MARK: History
+
+    private var historyItem: NSMenuItem {
+        let entries = history.entries
+        guard !entries.isEmpty else { return submenu("History", [info("Nothing in the last 7 days")]) }
+        var items: [NSMenuItem] = [info("Click to copy, hold ⌥ for the original")]
+        for entry in entries.prefix(Self.entriesShown) {
+            let when = entry.date.formatted(.relative(presentation: .named))
+            let final = ActionItem(Self.short(entry.final)) { Self.copy(entry.final) }
+            final.toolTip = "\(when)\n\n\(entry.final)"
+            let original = ActionItem(Self.short(entry.original)) { Self.copy(entry.original) }
+            original.toolTip = "\(when), as it was heard\n\n\(entry.original)"
+            original.isAlternate = true
+            original.keyEquivalentModifierMask = .option
+            items += [final, original]
+        }
+        items += [.separator(), ActionItem("Clear History") { [history] in history.clear() }]
+        return submenu("History", items)
+    }
+
+    private static func short(_ text: String) -> String {
+        let line = text.replacing("\n", with: " ")
+        return line.count > 60 ? line.prefix(59) + "…" : line
+    }
+
+    private static func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    // MARK: Settings
+
+    private var keyItem: NSMenuItem {
+        submenu("Dictation Key", KeyChord.allCases.map { chord in
+            ActionItem(chord.title, isOn: chord == settings.chord) { [settings, keys] in
+                settings.chord = chord
+                keys.chord = chord
+            }
+        })
+    }
+
+    private var llmItem: NSMenuItem {
+        submenu("Cleanup", [
+            ActionItem("OpenRouter, no data retention", isOn: !settings.usesLocalLLM) { [settings] in settings.usesLocalLLM = false },
+            ActionItem("Local server, fully offline", isOn: settings.usesLocalLLM) { [settings] in settings.usesLocalLLM = true },
+            .separator(),
+            ActionItem("OpenRouter API Key…") { [weak self] in self?.askForAPIKey() },
+            ActionItem("Local Server…") { [weak self] in self?.askForLocalServer() },
+        ])
+    }
+
+    private func askForAPIKey() {
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
+        field.placeholderString = settings.hasAPIKey ? "Saved. Type a new one to replace it" : "sk-or-…"
+        guard ask("OpenRouter API key", "It is stored in your Keychain. Only the text of your dictations is sent, never audio.", field) else { return }
+        let key = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return }
+        do { try settings.setAPIKey(key) } catch { NSAlert(error: error).runModal() }
+    }
+
+    private func askForLocalServer() {
+        let address = NSTextField(string: settings.localAddress)
+        let model = NSTextField(string: settings.localModel)
+        let grid = NSGridView(views: [[NSTextField(labelWithString: "Address"), address], [NSTextField(labelWithString: "Model"), model]])
+        address.widthAnchor.constraint(equalToConstant: 240).isActive = true
+        grid.frame.size = grid.fittingSize
+        guard ask("Local server", "Any OpenAI-compatible server on this Mac, such as Ollama or llama.cpp.", grid) else { return }
+        settings.localAddress = address.stringValue
+        settings.localModel = model.stringValue
+        settings.usesLocalLLM = true
+    }
+
+    private func ask(_ title: String, _ explanation: String, _ view: NSView) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = explanation
+        alert.accessoryView = view
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = view
+        NSApp.activate()
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    /// A menu bar app has no main menu, and without one ⌘V does nothing in the dialogs.
+    private func installEditShortcuts() {
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll), keyEquivalent: "a")
+        let main = NSMenu()
+        main.addItem(submenu("Edit", edit))
+        NSApp.mainMenu = main
+    }
+
+    // MARK: Items
+
+    private func info(_ title: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        return item
+    }
+
+    private func submenu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
+        let menu = NSMenu(title: title)
+        menu.autoenablesItems = false
+        menu.items = items
+        return submenu(title, menu)
+    }
+
+    private func submenu(_ title: String, _ menu: NSMenu) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.submenu = menu
+        return item
+    }
+}
+
+/// A menu item that runs a closure.
+private final class ActionItem: NSMenuItem {
+    private let run: () -> Void
+
+    init(_ title: String, isOn: Bool = false, run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(perform as () -> Void), keyEquivalent: "")
+        target = self
+        state = isOn ? .on : .off
+    }
+
+    required init(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func perform() { run() }
+}

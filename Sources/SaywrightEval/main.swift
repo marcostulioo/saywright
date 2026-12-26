@@ -1,0 +1,48 @@
+import Foundation
+import SaywrightCore
+
+/// Runs the rewriter on the fixed dictations of a file and checks what must and must not be in the answers.
+struct Case: Decodable {
+    let name: String
+    let said: String
+    let must: [String]
+    let mustNot: [String]
+}
+
+func matches(_ pattern: String, _ text: String) throws -> Bool {
+    try text.firstMatch(of: Regex(pattern).ignoresCase()) != nil
+}
+
+let environment = ProcessInfo.processInfo.environment
+let arguments = CommandLine.arguments.dropFirst()
+guard let file = arguments.first else { fatalError("usage: SaywrightEval <cases.json> [model]") }
+let config = LLMConfig(baseURL: URL(string: environment["LLM_BASE_URL"] ?? "https://openrouter.ai/api/v1")!,
+                       model: arguments.dropFirst().first ?? "openai/gpt-oss-120b",
+                       apiKey: environment["OPENROUTER_API_KEY"])
+let rewriter = ChatRewriter(config: { config }, transport: urlSessionTransport)
+guard rewriter.isSetUp else { fatalError("Set OPENROUTER_API_KEY, or LLM_BASE_URL to a server on this Mac") }
+
+let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: URL(filePath: file)))
+var passed = 0
+var times: [Double] = []
+print("# \(config.model) on \(file)\n\n| Case | Result | Time | Text |\n|---|---|---|---|")
+for test in cases {
+    let start = ContinuousClock.now
+    var problems: [String] = []
+    var text = ""
+    do {
+        text = try await rewriter.rewrite(test.said)
+        problems += try test.must.filter { try !matches($0, text) }.map { "missing \($0)" }
+        problems += try test.mustNot.filter { try matches($0, text) }.map { "has \($0)" }
+    } catch {
+        problems = [error.localizedDescription]
+    }
+    let seconds = (ContinuousClock.now - start) / .seconds(1)
+    times.append(seconds)
+    if problems.isEmpty { passed += 1 }
+    let result = problems.isEmpty ? "pass" : problems.joined(separator: ", ")
+    print("| \(test.name) | \(result) | \(String(format: "%.2f s", seconds)) | \(text.replacing("\n", with: "<br>")) |")
+}
+times.sort()
+print("\n\(passed) of \(cases.count) passed. Median time \(String(format: "%.2f s", times[times.count / 2])).")
+exit(passed == cases.count ? 0 : 1)

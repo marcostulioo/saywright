@@ -2,17 +2,23 @@ import Foundation
 import Testing
 @testable import SaywrightCore
 
-@MainActor struct DictationTests {
+@MainActor @Suite(.timeLimit(.minutes(1))) struct DictationTests {
     let recorder = FakeRecorder()
     let transcriber = FakeTranscriber()
     let target = FakeTarget()
+    let clock = TestClock()
+    let rewriter: FakeRewriter
+    let history = History(file: nil)
     let engine: DictationEngine
     let shown = Shown()
 
     final class Shown { var all: [Indicator] = []; var last: Indicator? { all.last } }
 
     init() {
-        engine = DictationEngine(recorder: recorder, transcriber: transcriber, target: target)
+        rewriter = FakeRewriter(clock: clock)
+        rewriter.isSetUp = false // most tests are about what was heard; "Rewriting" turns it on
+        engine = DictationEngine(recorder: recorder, transcriber: transcriber, rewriter: rewriter, target: target,
+                                 history: history, clock: clock)
         engine.onIndicator = { [shown] in shown.all.append($0) }
     }
 
@@ -163,6 +169,14 @@ import Testing
         #expect(target.text == "um\n\ndois")
     }
 
+    @Test func extraBlankLinesFromTheLLMAreRemovedToo() async {
+        rewriter.isSetUp = true
+        rewriter.result = .success("um\n\n\n\ndois")
+        hold()
+        await engine.finishProcessing()
+        #expect(target.text == "um\n\ndois")
+    }
+
     @Test func otherAppsGetTheTextAtOnce() async {
         target.current = Focus(id: "notes", kind: .app)
         transcriber.result = .success("um\ndois\ntrês")
@@ -215,5 +229,89 @@ import Testing
         hold()
         await engine.finishProcessing()
         #expect(shown.last == .failed("Ghostty refused the text"))
+    }
+
+    // MARK: Rewriting
+
+    @Test func theRewrittenTextIsInserted() async {
+        rewriter.isSetUp = true
+        hold()
+        await engine.finishProcessing()
+        #expect(rewriter.received == ["cria um hook"])
+        #expect(target.text == "Crie um hook.")
+        #expect(shown.last == .inserted)
+    }
+
+    @Test func withoutAnLLMTheOriginalTextIsInsertedAsUsual() async {
+        hold()
+        await engine.finishProcessing()
+        #expect(rewriter.received.isEmpty)
+        #expect(shown.last == .inserted)
+    }
+
+    @Test func aFailedLLMInsertsTheOriginalTextAndSaysWhy() async {
+        rewriter.isSetUp = true
+        rewriter.result = .failure(UserError("No network"))
+        hold()
+        await engine.finishProcessing()
+        #expect(target.text == "cria um hook")
+        #expect(shown.last == .insertedOriginal("No network"))
+    }
+
+    @Test func anEmptyAnswerInsertsTheOriginalText() async {
+        rewriter.isSetUp = true
+        rewriter.result = .success(" \n")
+        hold()
+        await engine.finishProcessing()
+        #expect(target.text == "cria um hook")
+        #expect(shown.last == .insertedOriginal("The LLM gave no text"))
+    }
+
+    @Test func aSlowLLMIsGivenUpAfterItsTimeLimit() async {
+        rewriter.isSetUp = true
+        rewriter.delay = .seconds(10)
+        hold()
+        await clock.advance(by: .milliseconds(2900), sleepers: 2)
+        #expect(target.parts.isEmpty)
+        await clock.advance(by: .milliseconds(100), sleepers: 2)
+        await engine.finishProcessing()
+        #expect(target.text == "cria um hook")
+        #expect(shown.last == .insertedOriginal("The LLM took too long"))
+    }
+
+    @Test func escWhileRewritingInsertsNothing() async {
+        rewriter.isSetUp = true
+        rewriter.delay = .seconds(1)
+        hold()
+        await clock.advance(by: .milliseconds(500), sleepers: 2)
+        #expect(engine.handle(.escape, at: 2))
+        await engine.finishProcessing()
+        #expect(target.parts.isEmpty)
+        #expect(history.entries.isEmpty)
+        #expect(shown.last == .hidden)
+    }
+
+    // MARK: History
+
+    @Test func bothTextsAreKept() async {
+        rewriter.isSetUp = true
+        hold()
+        await engine.finishProcessing()
+        #expect(history.entries.map(\.original) == ["cria um hook"])
+        #expect(history.entries.map(\.final) == ["Crie um hook."])
+    }
+
+    @Test func textThatCouldNotBeInsertedIsKept() async {
+        target.current = nil
+        hold()
+        await engine.finishProcessing()
+        #expect(history.entries.map(\.final) == ["cria um hook"])
+    }
+
+    @Test func silenceIsNotKept() async {
+        transcriber.result = .success("")
+        hold()
+        await engine.finishProcessing()
+        #expect(history.entries.isEmpty)
     }
 }

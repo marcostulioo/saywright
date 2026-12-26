@@ -51,9 +51,9 @@ final class TestClock: Clock, Sendable {
         }
     }
 
-    /// Waits for something to be sleeping, moves time, and lets what woke up run.
-    @MainActor func advance(by duration: Swift.Duration) async {
-        for _ in 0..<1000 where sleeping == 0 { await Task.yield() }
+    /// Waits for `sleepers` to be sleeping, moves time, and lets what woke up run.
+    @MainActor func advance(by duration: Swift.Duration, sleepers: Int = 1) async {
+        for _ in 0..<1000 where sleeping < sleepers { await Task.yield() }
         let due = state.withLock { s -> [Sleeper] in
             s.now = s.now.advanced(by: duration)
             let now = s.now

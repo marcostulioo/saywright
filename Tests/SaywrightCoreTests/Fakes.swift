@@ -52,6 +52,22 @@ import Testing
     }
 }
 
+@MainActor final class FakeRewriter: Rewriter {
+    let clock: TestClock
+    var isSetUp = true
+    var timeLimit = Duration.seconds(3)
+    var result: Result<String, Error> = .success("Crie um hook.")
+    /// How long the LLM takes, on the test's clock.
+    var delay = Duration.zero
+    var received: [String] = []
+    init(clock: TestClock) { self.clock = clock }
+    func rewrite(_ original: String) async throws -> String {
+        received.append(original)
+        if delay > .zero { try await clock.sleep(for: delay) }
+        return try result.get()
+    }
+}
+
 @MainActor final class FakeTarget: Target {
     var current: Focus? = Focus(id: "t1", kind: .terminal)
     var parts: [(text: String, focus: String)] = []

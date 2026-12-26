@@ -40,10 +40,12 @@ struct VoiceIndicatorView: View {
                 ProseLines()
             case .inserted:
                 Image(systemName: "checkmark").foregroundStyle(Ink.voice)
+            case .insertedOriginal(let reason):
+                Image(systemName: "checkmark").foregroundStyle(Ink.voice)
+                message("Inserted as heard. \(reason)")
             case .failed(let reason):
                 Image(systemName: "exclamationmark").foregroundStyle(Ink.alert)
-                Text(reason).foregroundStyle(.white).lineLimit(2).frame(maxWidth: 260, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
+                message(reason)
             }
         }
         .font(.system(size: 12, weight: .medium, design: .rounded))
@@ -54,6 +56,10 @@ struct VoiceIndicatorView: View {
         .fixedSize()
         .padding(12)
         .shadow(color: .black.opacity(0.3), radius: 8, y: 3)
+    }
+
+    private func message(_ text: String) -> some View {
+        Text(text).foregroundStyle(.white).lineLimit(1)
     }
 
     private func elapsed(until date: Date) -> String {
@@ -132,7 +138,7 @@ private struct ProseLines: View {
             return
         case .recording, .processing: visibleFor = .zero
         case .inserted: visibleFor = .seconds(1)
-        case .failed: visibleFor = .seconds(4)
+        case .insertedOriginal, .failed: visibleFor = .seconds(4)
         }
         place()
         panel.orderFrontRegardless()
@@ -158,7 +164,7 @@ private struct ProseLines: View {
 @MainActor func renderIndicator(to folder: URL) throws {
     let states: [(String, Indicator)] = [
         ("recording", .recording(locked: false)), ("locked", .recording(locked: true)), ("processing", .processing),
-        ("inserted", .inserted), ("failed", .failed("No speech heard")),
+        ("inserted", .inserted), ("inserted-original", .insertedOriginal("The LLM took too long")), ("failed", .failed("No speech heard")),
     ]
     for (name, state) in states {
         let model = IndicatorModel()

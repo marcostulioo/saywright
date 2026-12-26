@@ -31,6 +31,15 @@ public struct Recording: Equatable, Sendable {
     func transcribe(_ recording: Recording) async throws -> String
 }
 
+/// Turns the Original Text into the Final Text with an LLM.
+@MainActor public protocol Rewriter: AnyObject {
+    /// False until the User sets up an LLM; the Original Text is then what is wanted, not a failure.
+    var isSetUp: Bool { get }
+    /// How long the User should wait before getting the Original Text instead.
+    var timeLimit: Duration { get }
+    func rewrite(_ original: String) async throws -> String
+}
+
 /// Where the text goes: whatever is focused when it is ready.
 public struct Focus: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
@@ -61,6 +70,8 @@ public enum Indicator: Equatable, Sendable {
     case recording(locked: Bool)
     case processing
     case inserted
+    /// The LLM failed for this reason, so what was said went in as it was heard.
+    case insertedOriginal(String)
     /// The Dictation ended without inserting its text, for this reason.
     case failed(String)
 }

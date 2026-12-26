@@ -4,6 +4,7 @@ import Foundation
 /// The files Saywright keeps on this Mac.
 public enum AppFiles {
     public static let folder = URL.applicationSupportDirectory.appending(path: "Saywright")
+    public static let history = folder.appending(path: "history.json")
     public static let speechModel = folder.appending(path: "models/ggml-large-v3-turbo-q5_0.bin")
     public static let voiceActivityModel = folder.appending(path: "models/ggml-silero-v6.2.0.bin")
 }
