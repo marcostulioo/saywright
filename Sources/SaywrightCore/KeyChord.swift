@@ -1,0 +1,62 @@
+import Foundation
+
+/// The keys a Dictation can be started with. All are modifiers, so holding one types nothing.
+public enum KeyChord: String, CaseIterable, Sendable {
+    case shiftFn, rightOption, rightCommand
+
+    /// The event flags that must all be set. Left and right are only told apart by the low bits.
+    var required: UInt64 {
+        switch self {
+        case .shiftFn: ModifierFlag.shift | ModifierFlag.fn
+        case .rightOption: ModifierFlag.option | 0x40
+        case .rightCommand: ModifierFlag.command | 0x10
+        }
+    }
+}
+
+private enum ModifierFlag {
+    static let shift: UInt64 = 0x20000
+    static let control: UInt64 = 0x40000
+    static let option: UInt64 = 0x80000
+    static let command: UInt64 = 0x100000
+    static let fn: UInt64 = 0x800000
+    static let all = shift | control | option | command | fn
+}
+
+/// A keyboard event as macOS reports it (the raw `CGEventFlags` or the key code).
+public enum RawKey: Equatable, Sendable {
+    case modifiers(flags: UInt64)
+    case key(code: Int64)
+}
+
+/// Turns keyboard events into what they mean for a Dictation.
+public struct KeyChordDetector: Sendable {
+    private static let escapeKeyCode: Int64 = 53
+
+    private let chord: KeyChord
+    private var isDown = false
+    private var hadExtra = false
+
+    public init(chord: KeyChord) { self.chord = chord }
+
+    public mutating func read(_ raw: RawKey) -> KeyEvent? {
+        switch raw {
+        case .key(let code):
+            return code == Self.escapeKeyCode ? .escape : .otherKey
+        case .modifiers(let flags):
+            let pressed = flags & chord.required == chord.required
+            let hasExtra = flags & ModifierFlag.all & ~chord.required != 0
+            defer { hadExtra = hasExtra }
+            if isDown {
+                if !pressed {
+                    isDown = false
+                    return .up
+                }
+                return hasExtra && !hadExtra ? .otherKey : nil
+            }
+            guard pressed, !hasExtra, !hadExtra else { return nil }
+            isDown = true
+            return .down
+        }
+    }
+}

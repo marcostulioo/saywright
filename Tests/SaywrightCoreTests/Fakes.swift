@@ -1,0 +1,69 @@
+import Foundation
+import Testing
+@testable import SaywrightCore
+
+@MainActor final class FakeRecorder: Recorder {
+    var isRecording = false
+    var canceled = 0
+    var startError: Error?
+    func start() throws {
+        if let startError { throw startError }
+        isRecording = true
+    }
+    func stop() async -> Recording {
+        isRecording = false
+        return Recording(wav: Data([1]), duration: 2)
+    }
+    func cancel() {
+        isRecording = false
+        canceled += 1
+    }
+}
+
+/// A result that can be held back, so a test can act while the engine is waiting for it.
+@MainActor final class Gate {
+    private var isOpen = true
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    var arrivals = 0
+    func close() { isOpen = false }
+    func open() {
+        isOpen = true
+        waiting.forEach { $0.resume() }
+        waiting = []
+    }
+    func pass() async {
+        arrivals += 1
+        if !isOpen { await withCheckedContinuation { waiting.append($0) } }
+    }
+    func waitForArrival() async {
+        for _ in 0..<1000 where arrivals == 0 { await Task.yield() }
+        #expect(arrivals > 0, "nothing arrived at the gate")
+    }
+}
+
+@MainActor final class FakeTranscriber: Transcriber {
+    var result: Result<String, Error> = .success("cria um hook")
+    var prepared = 0
+    let gate = Gate()
+    func prepare() { prepared += 1 }
+    func transcribe(_ recording: Recording) async throws -> String {
+        await gate.pass()
+        return try result.get()
+    }
+}
+
+@MainActor final class FakeTarget: Target {
+    var current: Focus? = Focus(id: "t1", kind: .terminal)
+    var parts: [(text: String, focus: String)] = []
+    var error: Error?
+    var text: String { parts.map(\.text).joined() }
+    var focusError: Error?
+    func focus() throws -> Focus? {
+        if let focusError { throw focusError }
+        return current
+    }
+    func insert(_ part: String, into focus: Focus) async throws {
+        if let error { throw error }
+        parts.append((part, focus.id))
+    }
+}

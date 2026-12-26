@@ -1,0 +1,101 @@
+import Darwin
+import Foundation
+
+/// The files Saywright keeps on this Mac.
+public enum AppFiles {
+    public static let folder = URL.applicationSupportDirectory.appending(path: "Saywright")
+    public static let speechModel = folder.appending(path: "models/ggml-large-v3-turbo-q5_0.bin")
+    public static let voiceActivityModel = folder.appending(path: "models/ggml-silero-v6.2.0.bin")
+}
+
+/// whisper-server as a child process on a free local port.
+@MainActor public final class WhisperServerProcess: SpeechServer {
+    private static let programs = ["/opt/homebrew/bin/whisper-server", "/usr/local/bin/whisper-server"]
+    /// The first start on a Mac compiles Metal shaders for several seconds.
+    private static let startupTimeout: Duration = .seconds(60)
+
+    private let model: URL
+    private let voiceActivityModel: URL
+    private let language: String
+    private var process: Process?
+    private var address: URL?
+
+    public init(model: URL = AppFiles.speechModel, voiceActivityModel: URL = AppFiles.voiceActivityModel, language: String = "pt") {
+        self.model = model
+        self.voiceActivityModel = voiceActivityModel
+        self.language = language
+    }
+
+    public var url: URL? { process?.isRunning == true ? address : nil }
+
+    public func start() async throws -> URL {
+        stop()
+        guard let program = Self.programs.first(where: FileManager.default.isExecutableFile) else {
+            throw UserError("whisper-server not found. Run: brew install whisper.cpp")
+        }
+        for file in [model, voiceActivityModel] where !FileManager.default.fileExists(atPath: file.path) {
+            throw UserError("Speech model not found. Run scripts/setup-models.sh")
+        }
+        let port = try Self.freePort()
+        let address = URL(string: "http://127.0.0.1:\(port)")!
+        let process = Process()
+        process.executableURL = URL(filePath: program)
+        // The language is always set: without it this model tends to translate mixed speech into English.
+        process.arguments = [
+            "--model", model.path, "--language", language, "--host", "127.0.0.1", "--port", String(port),
+            "--vad", "--vad-model", voiceActivityModel.path, "--suppress-nst",
+        ]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        self.process = process
+        do {
+            try await waitUntilReady(address, process)
+        } catch {
+            process.terminate()
+            throw error
+        }
+        self.address = address
+        return address
+    }
+
+    public func stop() {
+        process?.terminate()
+        process = nil
+        address = nil
+    }
+
+    private func waitUntilReady(_ address: URL, _ process: Process) async throws {
+        let deadline = ContinuousClock.now + Self.startupTimeout
+        while ContinuousClock.now < deadline {
+            guard process.isRunning else { throw UserError("whisper-server stopped while starting") }
+            if let (_, response) = try? await URLSession.shared.data(from: address.appending(path: "health")),
+               (response as? HTTPURLResponse)?.statusCode == 200 { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        throw UserError("whisper-server took too long to start")
+    }
+
+    private static func freePort() throws -> UInt16 {
+        let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+        defer { close(descriptor) }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let found = withUnsafeMutablePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(descriptor, $0, length) == 0 && getsockname(descriptor, $0, &length) == 0
+            }
+        }
+        guard found else { throw UserError("No free local port for whisper-server") }
+        return UInt16(bigEndian: address.sin_port)
+    }
+}
+
+/// Real requests, for everything outside the tests.
+public let urlSessionTransport: HTTPTransport = { request in
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+    return (data, response)
+}

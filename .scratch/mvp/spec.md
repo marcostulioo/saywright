@@ -186,7 +186,7 @@ Checked on 2026-12-26. Typeless documentation could not be read.
 
 ### Data
 
-- Audio is deleted after transcription unless marked as a test sample. Samples are never committed.
+- Audio lives only in memory and is dropped after transcription; it reaches the disk only when marked as a test sample. Samples are never committed.
 - History keeps Original and Final Text on the Mac for 7 days.
 - The API key is stored in the Keychain.
 
@@ -246,7 +246,7 @@ One commit per task, using Conventional Commits. The User uses the tool from tas
 | One line at a time, with no delay or 60 ms | Whole and readable |
 | Two lines at a time, 60 ms delay | Whole and readable |
 
-The 16 lines took 2.15 s, but the prototype starts one process per line. The time with direct Apple events still has to be measured.
+The 16 lines took 2.15 s, but the prototype starts one process per line. Called from inside one process, a Ghostty request took 3 to 14 ms, so the same text should take about 0.2 s.
 
 ### Still open in task 1
 

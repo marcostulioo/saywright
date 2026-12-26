@@ -1,0 +1,219 @@
+import Foundation
+import Testing
+@testable import SaywrightCore
+
+@MainActor struct DictationTests {
+    let recorder = FakeRecorder()
+    let transcriber = FakeTranscriber()
+    let target = FakeTarget()
+    let engine: DictationEngine
+    let shown = Shown()
+
+    final class Shown { var all: [Indicator] = []; var last: Indicator? { all.last } }
+
+    init() {
+        engine = DictationEngine(recorder: recorder, transcriber: transcriber, target: target)
+        engine.onIndicator = { [shown] in shown.all.append($0) }
+    }
+
+    /// Holds the key for a second and lets go.
+    func hold() {
+        engine.handle(.down, at: 0)
+        engine.handle(.up, at: 1)
+    }
+
+    // MARK: Key
+
+    @Test func holdingTheKeyInsertsWhatWasSaid() async {
+        hold()
+        await engine.finishProcessing()
+        #expect(target.text == "cria um hook")
+        #expect(shown.all == [.recording(locked: false), .processing, .inserted])
+    }
+
+    @Test func aTapLocksRecordingUntilTheNextTap() async {
+        engine.handle(.down, at: 0)
+        engine.handle(.up, at: 0.1)
+        #expect(recorder.isRecording)
+        #expect(shown.last == .recording(locked: true))
+
+        engine.handle(.down, at: 30)
+        engine.handle(.up, at: 30.1)
+        await engine.finishProcessing()
+        #expect(!recorder.isRecording)
+        #expect(target.text == "cria um hook")
+    }
+
+    @Test func theSpeechModelIsPreparedWhenTheKeyGoesDown() {
+        engine.handle(.down, at: 0)
+        #expect(transcriber.prepared == 1)
+    }
+
+    @Test func theKeyIsIgnoredWhileTheLastDictationIsProcessed() async {
+        transcriber.gate.close()
+        hold()
+        await transcriber.gate.waitForArrival()
+        engine.handle(.down, at: 2)
+        engine.handle(.up, at: 3)
+        #expect(!recorder.isRecording)
+        transcriber.gate.open()
+        await engine.finishProcessing()
+        #expect(target.text == "cria um hook")
+    }
+
+    @Test func anotherDictationCanFollow() async {
+        hold()
+        await engine.finishProcessing()
+        hold()
+        await engine.finishProcessing()
+        #expect(target.text == "cria um hookcria um hook")
+    }
+
+    // MARK: Canceling
+
+    @Test func escCancelsAHeldRecordingAndIsConsumed() async {
+        engine.handle(.down, at: 0)
+        #expect(engine.handle(.escape, at: 0.5))
+        engine.handle(.up, at: 1)
+        await engine.finishProcessing()
+        #expect(recorder.canceled == 1)
+        #expect(target.parts.isEmpty)
+        #expect(shown.last == .hidden)
+    }
+
+    @Test func escCancelsALockedRecordingAndIsConsumed() {
+        engine.handle(.down, at: 0)
+        engine.handle(.up, at: 0.1)
+        #expect(engine.handle(.escape, at: 5))
+        #expect(recorder.canceled == 1)
+        #expect(shown.last == .hidden)
+    }
+
+    @Test func escWhileProcessingInsertsNothing() async {
+        transcriber.gate.close()
+        hold()
+        await transcriber.gate.waitForArrival()
+        #expect(engine.handle(.escape, at: 2))
+        transcriber.gate.open()
+        await engine.finishProcessing()
+        #expect(target.parts.isEmpty)
+        #expect(shown.last == .hidden)
+    }
+
+    @Test func aDictationStartedAfterACancelIsNotDisturbedByTheOldOne() async {
+        transcriber.gate.close()
+        hold()
+        await transcriber.gate.waitForArrival()
+        engine.handle(.escape, at: 2)
+        engine.handle(.down, at: 3)
+        transcriber.gate.open()
+        for _ in 0..<20 { await Task.yield() }
+        #expect(recorder.isRecording)
+        #expect(shown.last == .recording(locked: false))
+        engine.handle(.up, at: 5)
+        await engine.finishProcessing()
+        #expect(target.parts.count == 1)
+    }
+
+    @Test func escReachesTheAppWhenThereIsNoDictation() async {
+        #expect(!engine.handle(.escape, at: 0))
+        hold()
+        await engine.finishProcessing()
+        #expect(!engine.handle(.escape, at: 5))
+    }
+
+    @Test func anotherKeyCancelsAHeldRecordingAndIsPassedOn() {
+        engine.handle(.down, at: 0)
+        #expect(!engine.handle(.otherKey, at: 0.2))
+        #expect(recorder.canceled == 1)
+        #expect(shown.last == .hidden)
+    }
+
+    @Test func typingWhileLockedKeepsRecording() {
+        engine.handle(.down, at: 0)
+        engine.handle(.up, at: 0.1)
+        #expect(!engine.handle(.otherKey, at: 1))
+        #expect(recorder.isRecording)
+    }
+
+    // MARK: Inserting
+
+    @Test func theTextGoesToWhatIsFocusedWhenItIsReady() async {
+        transcriber.gate.close()
+        hold()
+        target.current = Focus(id: "t2", kind: .terminal)
+        transcriber.gate.open()
+        await engine.finishProcessing()
+        #expect(target.parts.map(\.focus) == ["t2"])
+    }
+
+    @Test func aTerminalGetsLongTextInSmallParts() async {
+        let text = "Objetivo: um\n\nRequisitos:\n- dois\n- três"
+        transcriber.result = .success(text)
+        hold()
+        await engine.finishProcessing()
+        #expect(target.text == text)
+        #expect(target.parts.count > 1)
+    }
+
+    @Test func extraBlankLinesAreRemoved() async {
+        transcriber.result = .success("um\n\n\n\ndois")
+        hold()
+        await engine.finishProcessing()
+        #expect(target.text == "um\n\ndois")
+    }
+
+    @Test func otherAppsGetTheTextAtOnce() async {
+        target.current = Focus(id: "notes", kind: .app)
+        transcriber.result = .success("um\ndois\ntrês")
+        hold()
+        await engine.finishProcessing()
+        #expect(target.parts.map(\.text) == ["um\ndois\ntrês"])
+    }
+
+    // MARK: Failing
+
+    @Test func silenceInsertsNothing() async {
+        transcriber.result = .success("  \n")
+        hold()
+        await engine.finishProcessing()
+        #expect(target.parts.isEmpty)
+        #expect(shown.last == .failed("No speech heard"))
+    }
+
+    @Test func aFailedTranscriptionSaysWhy() async {
+        transcriber.result = .failure(UserError("Whisper model not found"))
+        hold()
+        await engine.finishProcessing()
+        #expect(target.parts.isEmpty)
+        #expect(shown.last == .failed("Whisper model not found"))
+    }
+
+    @Test func aMicrophoneThatCannotStartSaysWhy() {
+        recorder.startError = UserError("Microphone permission is missing")
+        engine.handle(.down, at: 0)
+        #expect(shown.last == .failed("Microphone permission is missing"))
+        #expect(!engine.handle(.escape, at: 1))
+    }
+
+    @Test func nothingToInsertIntoSaysSo() async {
+        target.current = nil
+        hold()
+        await engine.finishProcessing()
+        #expect(shown.last == .failed("No app to insert into"))
+    }
+
+    @Test func aMissingPermissionToReadTheFocusSaysWhy() async {
+        target.focusError = UserError("Allow Saywright to control Ghostty")
+        hold()
+        await engine.finishProcessing()
+        #expect(shown.last == .failed("Allow Saywright to control Ghostty"))
+    }
+
+    @Test func aFailedInsertionSaysWhy() async {
+        target.error = UserError("Ghostty refused the text")
+        hold()
+        await engine.finishProcessing()
+        #expect(shown.last == .failed("Ghostty refused the text"))
+    }
+}

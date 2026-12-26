@@ -1,0 +1,73 @@
+import Foundation
+
+/// What the User did with the keyboard, as far as a Dictation is concerned.
+public enum KeyEvent: Equatable, Sendable {
+    case down, up, escape
+    /// Any other key, pressed while the Dictation key is held.
+    case otherKey
+}
+
+/// One finished recording, kept in memory only: audio is never written to disk.
+public struct Recording: Equatable, Sendable {
+    public let wav: Data
+    public let duration: TimeInterval
+    public init(wav: Data, duration: TimeInterval) {
+        self.wav = wav
+        self.duration = duration
+    }
+}
+
+@MainActor public protocol Recorder: AnyObject {
+    func start() throws
+    /// Finishes the recording; may take a moment to keep the last syllable.
+    func stop() async -> Recording
+    func cancel()
+}
+
+@MainActor public protocol Transcriber: AnyObject {
+    /// Called when a Dictation starts, so a model that was unloaded comes back while the User speaks.
+    func prepare()
+    /// The Original Text; empty when there was no speech.
+    func transcribe(_ recording: Recording) async throws -> String
+}
+
+/// Where the text goes: whatever is focused when it is ready.
+public struct Focus: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        /// A terminal, where a CLI may collapse long pastes.
+        case terminal
+        case app
+    }
+    public let id: String
+    public let kind: Kind
+    /// The working directory, for terminals that report it.
+    public let folder: URL?
+    public init(id: String, kind: Kind, folder: URL? = nil) {
+        self.id = id
+        self.kind = kind
+        self.folder = folder
+    }
+}
+
+@MainActor public protocol Target: AnyObject {
+    /// What has the focus now; nil when nothing can receive text.
+    func focus() throws -> Focus?
+    func insert(_ part: String, into focus: Focus) async throws
+}
+
+/// What the voice indicator shows.
+public enum Indicator: Equatable, Sendable {
+    case hidden
+    case recording(locked: Bool)
+    case processing
+    case inserted
+    /// The Dictation ended without inserting its text, for this reason.
+    case failed(String)
+}
+
+/// An error whose message is written for the User.
+public struct UserError: LocalizedError, Equatable, Sendable {
+    public let message: String
+    public init(_ message: String) { self.message = message }
+    public var errorDescription: String? { message }
+}
