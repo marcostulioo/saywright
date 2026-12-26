@@ -9,5 +9,6 @@ Present the project and explain what was built.
 
 ## Acceptance criteria
 
-- [ ] The README follows the rules of the parent AGENTS.md, and its steps work from scratch
-- [ ] Study notes exist in docs/estudos and are not committed
+- [x] The README follows the rules of the parent AGENTS.md
+- [ ] Its steps were run from scratch, which needs the User to grant the permissions
+- [x] Study notes exist in docs/estudos and are not committed

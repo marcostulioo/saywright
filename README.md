@@ -1,0 +1,143 @@
+# Saywright
+
+**Push-to-talk dictation for AI coding CLIs on macOS.** Hold a key, speak Portuguese mixed with English technical terms, and a clean prompt appears in Claude Code or Codex, ready for you to press Enter.
+
+Good prompts are long, and typing them is slow. Raw speech is fast but makes a bad prompt: it has fillers, corrections and no structure, and "useEffect" comes out as something else. Saywright transcribes on your Mac, rewrites with an open-weight LLM, spells the names of your project right, and types the result into the terminal you are in.
+
+![The voice indicator while recording, locked, in structured mode, processing, inserted and failed](docs/images/voice-indicator.png)
+
+> **Status:** early. The core is covered by tests, and the numbers below say what was measured. The LLM evals and the choice of speech model with real voice recordings have not been run yet.
+
+## What it does
+
+- **Hold Shift + fn to talk, release to insert.** Tap it to keep recording hands-free, and tap again to stop. The key can be changed.
+- **Short speech is cleaned, long speech is structured.** Above 60 words, a dictation into a terminal becomes Objetivo, Contexto, Requisitos and Restrições. Press Tab while recording to choose.
+- **It knows your project.** Branch, file and symbol names from the repository open in the focused Ghostty terminal are used to fix what was misheard. A personal dictionary covers the rest.
+- **Long prompts stay readable.** Claude Code collapses long pastes into `[Pasted text]`. Saywright sends one line at a time, so you can read and edit the prompt before sending it.
+- **It never presses Enter, and never loses what you said.** If the LLM is slow or offline, the text goes in as it was heard. The last 7 days are in the menu.
+- **Audio never leaves the Mac** and is never written to disk.
+
+| While holding the key | |
+|---|---|
+| Esc | Cancel. The terminal does not get the key press, so a running agent is not interrupted |
+| Tab | Structured, then clean, then automatic |
+| V | Insert the last dictation again, or retry it if it could not be transcribed |
+
+## How it works
+
+```mermaid
+flowchart LR
+    K[Shift + fn] --> R[Record in memory]
+    K --> V[Read names from the repository]
+    R --> S[whisper.cpp on this Mac]
+    V -->|hints| S
+    S --> D[Personal dictionary fixes]
+    D --> L[Open-weight LLM: clean or structured]
+    V -.->|only from folders you allowed| L
+    L --> I[Insert into the focused app]
+    D -.->|LLM failed| I
+```
+
+| Part | What is in it |
+|---|---|
+| `SaywrightCore` | Every rule, with no macOS UI: the dictation engine, modes, vocabulary, history, Whisper and LLM clients |
+| `Saywright` | Thin macOS adapters (event tap, microphone, Ghostty, clipboard) and the menu bar app |
+| `SaywrightEval` | Runs the real LLM on fixed dictations |
+
+The engine reaches the outside only through small protocols (`Recorder`, `Transcriber`, `Rewriter`, `Target`, `VocabularySource`), which is what makes it testable without a microphone or a network.
+
+## Stack
+
+| Technology | Why |
+|---|---|
+| **Swift 6, SwiftUI, AppKit** | The key, the microphone, permissions and Ghostty automation are all macOS APIs. The app is about 0.5 MB |
+| **whisper.cpp**, large-v3-turbo q5 | Runs on the GPU and takes hints. It runs in its own process, which leaves memory after 10 idle minutes |
+| **OpenRouter**, gpt-oss-120b | Open weights, fast, and served by endpoints without data retention, which every request demands. Any OpenAI-compatible server on your Mac works too |
+| **Ghostty's AppleScript API** | Tells which folder the terminal is in and inserts text without touching the clipboard |
+| **Swift Testing** | Works with the Command Line Tools alone, without Xcode |
+
+## Install
+
+You need a Mac with Apple Silicon, macOS 26, the Command Line Tools (`xcode-select --install`) and [Homebrew](https://brew.sh).
+
+```sh
+brew install whisper.cpp
+git clone https://github.com/marcostulioo/saywright.git
+cd saywright
+scripts/install.sh
+```
+
+The script downloads the speech models (about 575 MB), creates a signing certificate for your Mac only, builds the app and opens it from `~/Applications`. The certificate keeps macOS from asking for the permissions again after every build.
+
+macOS then asks for:
+
+| Permission | Why |
+|---|---|
+| Microphone | To hear you while you record |
+| Accessibility | To notice the key, keep Esc from the terminal and paste into other apps |
+| Automation, for Ghostty | To insert text and read the terminal's folder |
+| Desktop or Documents | Only if your project is there, to read its names |
+
+To clean up what you say, add an [OpenRouter key](https://openrouter.ai/keys) in the menu, or choose a local server under **Cleanup**. Without either, Saywright inserts what it heard.
+
+If fn opens the emoji picker, set **System Settings › Keyboard › Press 🌐 key to** to **Do Nothing**, or choose another key in the menu.
+
+### Personal dictionary
+
+**Vocabulary › Edit Personal Dictionary** opens a text file with one term per line and how it tends to come out wrong:
+
+```
+Vitest: vai teste, vitas
+useEffect: use efect
+me@example.com: my email
+```
+
+## Privacy
+
+| Data | Where it goes |
+|---|---|
+| Audio | Stays in memory on your Mac, and is dropped after transcription. If that fails, it is kept until you retry it, dictate something else or quit |
+| What you said, as text | To OpenRouter, only to endpoints with zero data retention, or to your local server |
+| Names of files and symbols | To the LLM only from folders you allowed in the menu. None by default |
+| File contents | Read on your Mac to find names, and never sent |
+| History | A file only you can read, for 7 days |
+| API key | The Keychain |
+
+OpenRouter also counts endpoints that keep text for safety review as eligible, unless your account is set to ZDR only. To rule those out, turn on ZDR in your OpenRouter privacy settings.
+
+## Tests
+
+```sh
+scripts/test.sh                                   # everything; uses the real Whisper if its model is installed
+OPENROUTER_API_KEY=… scripts/eval-rewrite.sh      # the LLM on fixed dictations
+```
+
+Tests drive the engine through its public interface with fakes for the microphone, Whisper, the LLM and the clock, and check what the user would notice. The evals check that the LLM adds nothing, loses nothing, and does not answer a dictated question.
+
+## Measurements
+
+On an M5 with 16 GB, with other programs running:
+
+| What | Result |
+|---|---|
+| Whisper, 6 s of speech | about 1.0 s |
+| Whisper, 22 s of speech | about 1.3 s |
+| Reading 2,057 names from a repository, while you speak | about 0.2 s |
+| One request to Ghostty | 3 to 14 ms |
+| Whisper's memory while loaded | about 730 MB |
+
+## Decisions and learnings
+
+- **Collapsed pastes shaped the insertion.** A 16-line prompt pasted at once became `[Pasted text #1 +15 lines]` in Claude Code. The same text sent line by line stayed whole and readable.
+- **The LLM is not trusted.** An answer much longer or shorter than what was said is refused, and the original text goes in instead. This catches the usual failure of cleanup models, which is answering the dictated question.
+- **Names are matched by sound.** A repository has thousands of names, so only the few that sound like something in the dictation are offered to the LLM. That also keeps the rest private.
+- **"Offline" has to be a type, not a check.** An early version sent text to OpenRouter when the local server's address was empty. Now the settings hold one server or the other, and a local one has no way to become remote.
+- **The speech server is tied to the app by a pipe.** The kernel closes it when the app ends, even in a crash, so 730 MB are not left in memory.
+- **No review window.** The CLI prompt is already a place to read and edit.
+- **Codex is not checked yet.** Its limit for collapsing pastes comes from its source code.
+
+**Next:** run the evals, compare Whisper with Parakeet and Qwen3-ASR on real recordings, and measure the whole path from key release to text.
+
+## License
+
+[MIT](LICENSE)
