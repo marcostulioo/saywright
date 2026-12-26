@@ -16,7 +16,7 @@ func matches(_ pattern: String, _ text: String) throws -> Bool {
 
 let environment = ProcessInfo.processInfo.environment
 let arguments = CommandLine.arguments.dropFirst()
-guard let file = arguments.first else { fatalError("usage: SaywrightEval <cases.json> [model]") }
+guard let file = arguments.first, let mode = RewriteMode(rawValue: URL(filePath: file).deletingPathExtension().lastPathComponent) else { fatalError("usage: SaywrightEval <clean.json or structured.json> [model]") }
 let config = LLMConfig(baseURL: URL(string: environment["LLM_BASE_URL"] ?? "https://openrouter.ai/api/v1")!,
                        model: arguments.dropFirst().first ?? "openai/gpt-oss-120b",
                        apiKey: environment["OPENROUTER_API_KEY"])
@@ -32,7 +32,7 @@ for test in cases {
     var problems: [String] = []
     var text = ""
     do {
-        text = try await rewriter.rewrite(test.said, names: test.names ?? [])
+        text = try await rewriter.rewrite(test.said, mode: mode, names: test.names ?? [])
         problems += try test.must.filter { try !matches($0, text) }.map { "missing \($0)" }
         problems += try test.mustNot.filter { try matches($0, text) }.map { "has \($0)" }
     } catch {

@@ -37,10 +37,15 @@ public struct LLMConfig: Equatable, Sendable {
         return config.isLocal || config.apiKey?.isEmpty == false
     }
 
-    public var timeLimit: Duration { config().isLocal ? .seconds(10) : .seconds(3) }
+    public func timeLimit(for mode: RewriteMode) -> Duration {
+        switch mode {
+        case .clean: config().isLocal ? .seconds(10) : .seconds(3)
+        case .structured: config().isLocal ? .seconds(30) : .seconds(8)
+        }
+    }
 
-    public func rewrite(_ original: String, names: [String]) async throws -> String {
-        let (data, response) = try await send(Self.request(for: original, names: names, config()))
+    public func rewrite(_ original: String, mode: RewriteMode, names: [String]) async throws -> String {
+        let (data, response) = try await send(Self.request(for: original, mode: mode, names: names, config()))
         switch response.statusCode {
         case 200: break
         case 401: throw UserError("The API key was refused")
@@ -62,11 +67,11 @@ public struct LLMConfig: Equatable, Sendable {
         }
     }
 
-    /// Cleaning up removes words and adds almost none. Anything else is an answer or a summary.
+    /// Cleaning up removes words and adds almost none besides headings. Anything else is an answer or a summary.
     /// Short dictations can lose most of their words to a self-correction, so only long ones have a minimum.
     private static func isCleanup(_ final: String, of original: String) -> Bool {
         let before = original.wordCount, after = final.wordCount
-        return after <= before * 13 / 10 + 5 && (before < 25 || after >= before * 3 / 10)
+        return after <= before * 13 / 10 + 8 && (before < 25 || after >= before * 3 / 10)
     }
 
     // MARK: Chat Completions
@@ -97,14 +102,14 @@ public struct LLMConfig: Equatable, Sendable {
         let reasoning: Reasoning?
     }
 
-    private static func request(for original: String, names: [String], _ config: LLMConfig) throws -> URLRequest {
+    private static func request(for original: String, mode: RewriteMode, names: [String], _ config: LLMConfig) throws -> URLRequest {
         guard config.isOpenRouter || config.isLocal else {
             throw UserError("Text goes only to OpenRouter or to a server on this Mac")
         }
-        let examples = RewritePrompt.cleanExamples.flatMap {
+        let examples = RewritePrompt.examples(for: mode).flatMap {
             [Message(role: "user", content: RewritePrompt.mark($0)), Message(role: "assistant", content: $1)]
         }
-        let messages = [Message(role: "system", content: RewritePrompt.clean + RewritePrompt.offer(names))] + examples
+        let messages = [Message(role: "system", content: RewritePrompt.instructions(for: mode) + RewritePrompt.offer(names))] + examples
             + [Message(role: "user", content: RewritePrompt.mark(original))]
         var request = URLRequest(url: config.baseURL.appending(path: "chat/completions"))
         request.httpMethod = "POST"

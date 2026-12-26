@@ -42,7 +42,8 @@ import SaywrightCore
             problems.append(ActionItem("Allow the Microphone, to hear you…") { Self.openPrivacySettings("Privacy_Microphone") })
         }
         if !problems.isEmpty { return problems }
-        var items = [info("Hold \(settings.chord.title) to dictate"), info("Tap it to lock, Esc to cancel")]
+        var items = [info("Hold \(settings.chord.title) to dictate"), info("Tap it to lock, Esc to cancel"),
+                     info("Tab while recording: structured or clean")]
         if !settings.usesLocalLLM, !settings.hasAPIKey {
             items.append(ActionItem("Add an API key to clean up what you say…") { [weak self] in self?.askForAPIKey() })
         }

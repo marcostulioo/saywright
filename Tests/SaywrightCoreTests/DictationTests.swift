@@ -351,4 +351,63 @@ import Testing
         await engine.finishProcessing()
         #expect(vocabulary.folders == [nil])
     }
+
+    // MARK: Modes
+
+    func dictate(words: Int, pressing tabs: Int = 0) async {
+        rewriter.isSetUp = true
+        transcriber.result = .success(Array(repeating: "palavra", count: words).joined(separator: " "))
+        engine.handle(.down, at: 0)
+        for _ in 0..<tabs { #expect(engine.handle(.switchMode, at: 0.5)) }
+        engine.handle(.up, at: 1)
+        await engine.finishProcessing()
+    }
+
+    @Test func shortSpeechIsCleanedAndLongSpeechStructured() async {
+        await dictate(words: 60)
+        await dictate(words: 61)
+        #expect(rewriter.modes == [.clean, .structured])
+    }
+
+    @Test func tabAsksForStructuredThenCleanThenAutomatic() async {
+        await dictate(words: 5, pressing: 1)
+        await dictate(words: 100, pressing: 2)
+        await dictate(words: 100, pressing: 3)
+        #expect(rewriter.modes == [.structured, .clean, .structured])
+    }
+
+    @Test func theChosenModeIsShownAndLastsOneDictation() async {
+        await dictate(words: 5, pressing: 1)
+        #expect(shown.all.contains(.recording(locked: false, mode: .structured)))
+        await dictate(words: 5)
+        #expect(rewriter.modes == [.structured, .clean])
+    }
+
+    @Test func theChosenModeSurvivesLocking() {
+        engine.handle(.down, at: 0)
+        engine.handle(.switchMode, at: 0.1)
+        engine.handle(.up, at: 0.2)
+        #expect(shown.last == .recording(locked: true, mode: .structured))
+        engine.handle(.switchMode, at: 1)
+        #expect(shown.last == .recording(locked: true, mode: .clean))
+    }
+
+    @Test func tabReachesTheAppWhenNothingIsRecorded() async {
+        #expect(!engine.handle(.switchMode, at: 0))
+        transcriber.gate.close()
+        hold()
+        #expect(!engine.handle(.switchMode, at: 2))
+        transcriber.gate.open()
+        await engine.finishProcessing()
+    }
+
+    @Test func structuringMayTakeLonger() async {
+        rewriter.isSetUp = true
+        rewriter.delay = .seconds(5)
+        transcriber.result = .success(Array(repeating: "palavra", count: 100).joined(separator: " "))
+        hold()
+        await clock.advance(by: .seconds(5), sleepers: 2)
+        await engine.finishProcessing()
+        #expect(shown.last == .inserted)
+    }
 }

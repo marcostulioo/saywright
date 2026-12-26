@@ -1,0 +1,83 @@
+[
+  {
+    "name": "long-request",
+    "said": "então eu preciso refatorar o middleware de autenticação hoje ele valida o token em cada request e isso deixa a api lenta aí eu queria guardar o resultado no redis com um ttl de cinco minutos usa o hash do token como chave nunca o token puro né e invalida quando o usuário faz logout não mexe na rota de login e antes de terminar roda o lint",
+    "must": [
+      "^Objetivo:",
+      "Contexto:",
+      "Requisitos:",
+      "Restrições:",
+      "Redis",
+      "(cinco|5) minutos",
+      "hash",
+      "logout",
+      "login",
+      "lint"
+    ],
+    "mustNot": [
+      "monitor",
+      "documenta",
+      "\\*\\*",
+      "#"
+    ]
+  },
+  {
+    "name": "no-constraints",
+    "said": "olha adiciona um botão de exportar csv na tela de relatórios ele tem que respeitar os filtros que tão aplicados e o nome do arquivo tem que ter a data de hoje",
+    "must": [
+      "^Objetivo:",
+      "CSV",
+      "filtros",
+      "data"
+    ],
+    "mustNot": [
+      "Restrições",
+      "nenhuma",
+      "teste"
+    ]
+  },
+  {
+    "name": "no-invented-tests",
+    "said": "cria um endpoint pra listar os usuários inativos tem que ser paginado e ordenado pela data do último acesso",
+    "must": [
+      "^Objetivo:",
+      "pagina",
+      "último acesso"
+    ],
+    "mustNot": [
+      "teste",
+      "autentica",
+      "document",
+      "valida"
+    ]
+  },
+  {
+    "name": "correction-inside",
+    "said": "coloca o timeout em dez segundos não em trinta segundos e tenta de novo três vezes se der erro de rede só de rede erro quatrocentos não tenta",
+    "must": [
+      "(trinta|30) segundos",
+      "(três|3) vezes",
+      "rede",
+      "(quatrocentos|400|4xx)"
+    ],
+    "mustNot": [
+      "\\bdez\\b",
+      "\\b10 segundos"
+    ]
+  },
+  {
+    "name": "english",
+    "said": "so we have a flaky test in the checkout suite it fails about one in ten runs I want you to find the root cause and fix it don't just add a retry and don't skip it",
+    "must": [
+      "^Goal:",
+      "flaky",
+      "root cause",
+      "retry",
+      "skip"
+    ],
+    "mustNot": [
+      "Objetivo",
+      "Requisitos"
+    ]
+  }
+]

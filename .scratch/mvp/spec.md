@@ -159,9 +159,9 @@ Short speech is only cleaned. Long speech becomes a structured prompt. Names fro
 
 - An open-weight model through OpenRouter, restricted in code to endpoints with zero data retention, as in `meeting-copilot`. The model is chosen by evals.
 - The offline mode uses an OpenAI-compatible server on this Mac. Any address other than OpenRouter must be local.
-- Up to about 60 words is Clean; above that is Structured. The limit is a first guess to tune with use.
+- Up to about 60 words is Clean; above that is Structured. The limit is a first guess to tune with use. Tab while recording chooses the mode for that Dictation.
 - Output is Portuguese. The dictated text is data to rewrite, never an instruction to follow.
-- For Clean, the Original Text is inserted if there is no answer within 3 s. The limit for Structured is longer and is set when that mode is built.
+- For Clean, the Original Text is inserted if there is no answer within 3 s. Structured gets 8 s. A local LLM gets 10 s and 30 s.
 
 ### Vocabulary
 

@@ -4,6 +4,8 @@ import Foundation
 @MainActor public final class DictationEngine {
     /// Releasing the key sooner than this is a tap, which locks recording.
     static let tapLimit: TimeInterval = 0.3
+    /// Speech with more words than this is structured, unless the User chooses.
+    static let mostCleanWords = 60
 
     private enum State {
         case idle
@@ -24,6 +26,8 @@ import Foundation
     private let history: History
     private let clock: any Clock<Duration>
     private var state = State.idle
+    /// The mode the User asked for in this Dictation; nil when the length decides.
+    private var chosenMode: RewriteMode?
     private var processing: Task<Void, Never>?
     /// Read while the User speaks, so it adds no wait.
     private var vocabulary: Task<Vocabulary, Never>?
@@ -49,7 +53,7 @@ import Foundation
         case (.up, .holding(let since)):
             if time - since < Self.tapLimit {
                 state = .locked
-                onIndicator(.recording(locked: true))
+                onIndicator(.recording(locked: true, mode: chosenMode))
             } else {
                 process()
             }
@@ -57,6 +61,15 @@ import Foundation
             process()
         case (.otherKey, .holding):
             cancel()
+        case (.switchMode, .holding), (.switchMode, .locked), (.switchMode, .unlocking):
+            chosenMode = switch chosenMode {
+            case nil: .structured
+            case .structured: .clean
+            case .clean: nil
+            }
+            if case .holding = state { onIndicator(.recording(locked: false, mode: chosenMode)) }
+            else { onIndicator(.recording(locked: true, mode: chosenMode)) }
+            return true
         case (.escape, .idle):
             return false
         case (.escape, _):
@@ -75,6 +88,7 @@ import Foundation
     }
 
     private func start(at time: TimeInterval) {
+        chosenMode = nil
         transcriber.prepare()
         do {
             try recorder.start()
@@ -97,10 +111,10 @@ import Foundation
     private func process() {
         state = .processing
         onIndicator(.processing)
-        processing = Task {
+        processing = Task { [chosenMode] in
             let outcome: Indicator
             do {
-                outcome = try await insertText(of: await recorder.stop())
+                outcome = try await insertText(of: await recorder.stop(), mode: chosenMode)
             } catch {
                 outcome = .failed(error.localizedDescription)
             }
@@ -111,7 +125,7 @@ import Foundation
         }
     }
 
-    private func insertText(of recording: Recording) async throws -> Indicator {
+    private func insertText(of recording: Recording, mode chosenMode: RewriteMode?) async throws -> Indicator {
         let vocabulary = await vocabulary?.value ?? Vocabulary()
         let heard = try await transcriber.transcribe(recording, hints: vocabulary.hints)
         let original = vocabulary.corrected(heard).tidied
@@ -121,7 +135,8 @@ import Foundation
         var text = original
         var outcome = Indicator.inserted
         if rewriter.isSetUp {
-            do { text = try await rewrite(original, names: vocabulary.shareableNames(for: original)) } catch { outcome = .insertedOriginal(error.localizedDescription) }
+            let mode = chosenMode ?? (original.wordCount > Self.mostCleanWords ? .structured : .clean)
+            do { text = try await rewrite(original, mode: mode, names: vocabulary.shareableNames(for: original)) } catch { outcome = .insertedOriginal(error.localizedDescription) }
             try Task.checkCancellation()
         }
         // Kept before inserting, so it is not lost if that fails.
@@ -130,10 +145,10 @@ import Foundation
         return outcome
     }
 
-    private func rewrite(_ original: String, names: [String]) async throws -> String {
+    private func rewrite(_ original: String, mode: RewriteMode, names: [String]) async throws -> String {
         var isLate = false
-        let answer = Task { try await rewriter.rewrite(original, names: names) }
-        let timer = Task { [clock, limit = rewriter.timeLimit] in
+        let answer = Task { try await rewriter.rewrite(original, mode: mode, names: names) }
+        let timer = Task { [clock, limit = rewriter.timeLimit(for: mode)] in
             try await clock.sleep(for: limit)
             isLate = true
             answer.cancel()

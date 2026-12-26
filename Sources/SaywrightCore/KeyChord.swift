@@ -32,6 +32,7 @@ public enum RawKey: Equatable, Sendable {
 /// Turns keyboard events into what they mean for a Dictation.
 public struct KeyChordDetector: Sendable {
     private static let escapeKeyCode: Int64 = 53
+    private static let tabKeyCode: Int64 = 48
 
     private let chord: KeyChord
     private var isDown = false
@@ -42,7 +43,12 @@ public struct KeyChordDetector: Sendable {
     public mutating func read(_ raw: RawKey) -> KeyEvent? {
         switch raw {
         case .key(let code):
-            return code == Self.escapeKeyCode ? .escape : .otherKey
+            // With another modifier they are other shortcuts, such as ⌘Tab and ⌥⌘Esc.
+            switch code {
+            case Self.escapeKeyCode where !hadExtra: return .escape
+            case Self.tabKeyCode where !hadExtra: return .switchMode
+            default: return .otherKey
+            }
         case .modifiers(let flags):
             let pressed = flags & chord.required == chord.required
             let hasExtra = flags & ModifierFlag.all & ~chord.required != 0

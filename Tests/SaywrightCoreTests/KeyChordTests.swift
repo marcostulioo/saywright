@@ -39,4 +39,17 @@ struct KeyChordTests {
     @Test func theKeyPressedWithAnotherModifierIsAShortcutOfSomethingElse() {
         #expect(events(.shiftFn, [.modifiers(flags: control), .modifiers(flags: control | shift | fn), .modifiers(flags: 0)]) == [])
     }
+
+    @Test func tabSwitchesTheMode() {
+        #expect(events(.shiftFn, [.modifiers(flags: shift | fn), .key(code: 48)]) == [.down, .switchMode])
+    }
+
+    /// ⌘Tab changes apps and ⌥⌘Esc force-quits; both must keep working during a locked recording.
+    @Test func tabAndEscInOtherShortcutsAreLeftAlone() {
+        #expect(events(.shiftFn, [.modifiers(flags: command), .key(code: 48), .key(code: 53)]) == [.otherKey, .otherKey])
+    }
+
+    @Test func theDictationKeyItselfDoesNotMakeEscAnotherShortcut() {
+        #expect(events(.rightCommand, [.modifiers(flags: command | rightCommand), .key(code: 53)]) == [.down, .escape])
+    }
 }

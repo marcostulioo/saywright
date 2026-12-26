@@ -2,6 +2,10 @@ import AppKit
 import SaywrightCore
 import SwiftUI
 
+private extension Indicator {
+    var isRecording: Bool { if case .recording = self { true } else { false } }
+}
+
 /// What the voice indicator draws.
 @MainActor @Observable final class IndicatorModel {
     static let barCount = 14
@@ -12,7 +16,7 @@ import SwiftUI
     func push(_ level: Double) { levels = levels.dropFirst() + [level] }
 
     func show(_ new: Indicator) {
-        if case .recording(locked: false) = new {
+        if new.isRecording, !state.isRecording {
             startedAt = .now
             levels = Array(repeating: 0, count: Self.barCount)
         }
@@ -30,10 +34,13 @@ struct VoiceIndicatorView: View {
             switch model.state {
             case .hidden:
                 EmptyView()
-            case .recording(let locked):
+            case .recording(let locked, let mode):
                 VoiceBars(levels: model.levels)
                 TimelineView(.periodic(from: model.startedAt, by: 1)) { context in
                     Text(elapsed(until: context.date)).monospacedDigit().foregroundStyle(.white.opacity(0.75))
+                }
+                if let mode {
+                    Image(systemName: mode == .structured ? "list.bullet" : "text.alignleft").font(.system(size: 11)).foregroundStyle(Ink.voice)
                 }
                 if locked { Image(systemName: "lock.fill").font(.system(size: 10)).foregroundStyle(Ink.voice) }
             case .processing:
@@ -163,7 +170,7 @@ private struct ProseLines: View {
 /// Draws every state to PNG files, for the README and to check the design without recording.
 @MainActor func renderIndicator(to folder: URL) throws {
     let states: [(String, Indicator)] = [
-        ("recording", .recording(locked: false)), ("locked", .recording(locked: true)), ("processing", .processing),
+        ("recording", .recording(locked: false)), ("locked", .recording(locked: true)), ("structured", .recording(locked: true, mode: .structured)), ("processing", .processing),
         ("inserted", .inserted), ("inserted-original", .insertedOriginal("The LLM took too long")), ("failed", .failed("No speech heard")),
     ]
     for (name, state) in states {

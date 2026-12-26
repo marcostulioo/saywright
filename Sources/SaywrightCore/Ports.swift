@@ -3,6 +3,8 @@ import Foundation
 /// What the User did with the keyboard, as far as a Dictation is concerned.
 public enum KeyEvent: Equatable, Sendable {
     case down, up, escape
+    /// Tab: the User wants another way of rewriting.
+    case switchMode
     /// Any other key, pressed while the Dictation key is held.
     case otherKey
 }
@@ -31,14 +33,22 @@ public struct Recording: Equatable, Sendable {
     func transcribe(_ recording: Recording, hints: [String]) async throws -> String
 }
 
+/// How the Original Text is rewritten.
+public enum RewriteMode: String, Sendable {
+    /// Without fillers and mistakes, otherwise as it was said.
+    case clean
+    /// Clean, and organized into goal, context, requirements and constraints.
+    case structured
+}
+
 /// Turns the Original Text into the Final Text with an LLM.
 @MainActor public protocol Rewriter: AnyObject {
     /// False until the User sets up an LLM; the Original Text is then what is wanted, not a failure.
     var isSetUp: Bool { get }
     /// How long the User should wait before getting the Original Text instead.
-    var timeLimit: Duration { get }
+    func timeLimit(for mode: RewriteMode) -> Duration
     /// `names` are the ones the speaker may have meant, spelled as they should be.
-    func rewrite(_ original: String, names: [String]) async throws -> String
+    func rewrite(_ original: String, mode: RewriteMode, names: [String]) async throws -> String
 }
 
 /// Finds the words a Dictation may contain.
@@ -74,7 +84,8 @@ public struct Focus: Equatable, Sendable {
 /// What the voice indicator shows.
 public enum Indicator: Equatable, Sendable {
     case hidden
-    case recording(locked: Bool)
+    /// `mode` is the one the User asked for; nil when the length decides.
+    case recording(locked: Bool, mode: RewriteMode? = nil)
     case processing
     case inserted
     /// The LLM failed for this reason, so what was said went in as it was heard.

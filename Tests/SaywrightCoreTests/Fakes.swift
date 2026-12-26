@@ -66,14 +66,16 @@ import Testing
 @MainActor final class FakeRewriter: Rewriter {
     let clock: TestClock
     var isSetUp = true
-    var timeLimit = Duration.seconds(3)
+    func timeLimit(for mode: RewriteMode) -> Duration { mode == .clean ? .seconds(3) : .seconds(8) }
+    var modes: [RewriteMode] = []
     var result: Result<String, Error> = .success("Crie um hook.")
     /// How long the LLM takes, on the test's clock.
     var delay = Duration.zero
     var received: [String] = []
     init(clock: TestClock) { self.clock = clock }
     var names: [String] = []
-    func rewrite(_ original: String, names: [String]) async throws -> String {
+    func rewrite(_ original: String, mode: RewriteMode, names: [String]) async throws -> String {
+        modes.append(mode)
         self.names = names
         received.append(original)
         if delay > .zero { try await clock.sleep(for: delay) }
