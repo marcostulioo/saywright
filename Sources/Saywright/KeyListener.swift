@@ -7,6 +7,8 @@ import SaywrightCore
     /// Marks the key presses that Saywright makes itself.
     nonisolated static let ownEvent: Int64 = 0x5341_5957
     let filter: KeyFilter
+    /// It no longer hears the keyboard, so nothing the User presses can end a recording.
+    var onLost: () -> Void = {}
     private var tap: CFMachPort?
 
     init(chord: KeyChord) { filter = KeyFilter(chord: chord) }
@@ -17,11 +19,16 @@ import SaywrightCore
     /// Starts listening unless it already is. Returns false while the Accessibility permission is missing.
     @discardableResult func start() -> Bool {
         if isRunning { return true }
-        if let tap {
-            CFMachPortInvalidate(tap)
-            self.tap = nil
-            catchUp()
-        }
+        guard let tap else { return listen() }
+        CFMachPortInvalidate(tap)
+        self.tap = nil
+        catchUp()
+        let isListening = listen()
+        if !isListening { onLost() }
+        return isListening
+    }
+
+    private func listen() -> Bool {
         guard AXIsProcessTrusted() else { return false }
         let types: [CGEventType] = [.flagsChanged, .keyDown, .keyUp]
         let mask = types.reduce(CGEventMask(0)) { $0 | 1 << $1.rawValue }

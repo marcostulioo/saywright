@@ -7,15 +7,26 @@ import Testing
     var isRecording = false
     var canceled = 0
     var startError: Error?
-    func start() throws {
-        if let startError { throw startError }
-        isRecording = true
+    /// A microphone that opens when the test says so.
+    var isSlow = false
+    private var opened: ((Error?) -> Void)?
+    func start(opened: @escaping @MainActor (Error?) -> Void) {
+        self.opened = opened
+        if !isSlow { open() }
     }
-    func stop() async -> Recording {
+    func open() {
+        isRecording = startError == nil && opened != nil
+        opened?(startError)
+        opened = nil
+    }
+    func stop() async throws -> Recording {
+        opened = nil
         isRecording = false
+        if let startError { throw startError }
         return Self.recording
     }
     func cancel() {
+        opened = nil
         isRecording = false
         canceled += 1
     }

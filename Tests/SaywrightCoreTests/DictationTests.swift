@@ -145,6 +145,58 @@ import Testing
         #expect(recorder.isRecording)
     }
 
+    /// Such as ⌘C, when the key is ⌘, or Shift+fn+↑.
+    @Test(arguments: [KeyEvent.otherKey, .insertLast]) func aShortcutWithTheKeyWhileLockedKeepsRecording(key: KeyEvent) async {
+        engine.handle(.down, at: 0)
+        engine.handle(.up, at: 0.1)
+        engine.handle(.down, at: 5)
+        #expect(!engine.handle(key, at: 5.1), "the app must get its shortcut")
+        engine.handle(.up, at: 5.2)
+        #expect(recorder.isRecording)
+        #expect(shown.last == .recording(locked: true))
+
+        engine.handle(.down, at: 9)
+        engine.handle(.up, at: 9.1)
+        await engine.finishProcessing()
+        #expect(target.text == "cria um hook")
+    }
+
+    // MARK: A slow microphone
+
+    @Test func nothingIsShownUntilTheMicrophoneRecords() {
+        recorder.isSlow = true
+        engine.handle(.down, at: 0)
+        engine.handle(.up, at: 0.1)
+        engine.handle(.switchMode, at: 0.5)
+        #expect(shown.all.isEmpty, "or the User would speak too soon")
+        recorder.open()
+        #expect(shown.all == [.recording(locked: true, mode: .structured)])
+    }
+
+    @Test func aMicrophoneThatFailsLateEndsTheDictation() async {
+        recorder.isSlow = true
+        recorder.startError = UserError("The microphone could not start")
+        engine.handle(.down, at: 0)
+        engine.handle(.up, at: 0.1)
+        recorder.open()
+        #expect(shown.all == [.failed("The microphone could not start")])
+
+        recorder.startError = nil
+        recorder.isSlow = false
+        hold()
+        await engine.finishProcessing()
+        #expect(target.text == "cria um hook")
+    }
+
+    @Test func aMicrophoneThatFailsAfterTheReleaseSaysWhy() async {
+        recorder.isSlow = true
+        recorder.startError = UserError("The microphone could not start")
+        hold()
+        await engine.finishProcessing()
+        #expect(target.parts.isEmpty)
+        #expect(shown.last == .failed("The microphone could not start"))
+    }
+
     // MARK: Inserting
 
     @Test func theTextGoesToWhatIsFocusedWhenItIsReady() async {

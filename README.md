@@ -135,6 +135,7 @@ On an M5 with 16 GB, with other programs running:
 - **"Offline" has to be a type, not a check.** An early version sent text to OpenRouter when the local server's address was empty. Now the settings hold one server or the other, and a local one has no way to become remote.
 - **The speech server is tied to the app by a pipe.** The kernel closes it when the app ends, even in a crash, so 730 MB are not left in memory.
 - **Knowing what runs in the terminal.** Ghostty tells the folder and title of a terminal, but not its program. Saywright looks for `claude` or `codex` in the foreground of a terminal in that folder, and uses the title when two terminals share it. In doubt, it sends one line.
+- **The microphone opens on its own queue.** The key listener makes every key press on the Mac wait for the app, and a Bluetooth headset can take over a second to open. The indicator appears only when it is recording.
 - **No review window.** The CLI prompt is already a place to read and edit.
 - **Codex is not checked yet.** Its limit for collapsing pastes comes from its source code.
 

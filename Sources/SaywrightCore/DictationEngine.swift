@@ -13,7 +13,7 @@ import Foundation
         case idle
         case holding(since: TimeInterval)
         case locked
-        /// The key went down again on a locked recording; it ends when the key comes up.
+        /// The key went down again on a locked recording, which ends when it comes up with no other key in between.
         case unlocking
         case processing
     }
@@ -28,6 +28,8 @@ import Foundation
     private let history: History
     private let clock: any Clock<Duration>
     private var state = State.idle
+    /// Until then the User is not told to speak.
+    private var isMicrophoneOpen = false
     /// The mode the User asked for in this Dictation; nil when the length decides.
     private var chosenMode: RewriteMode?
     private var processing: Task<Void, Never>?
@@ -57,7 +59,7 @@ import Foundation
         case (.up, .holding(let since)):
             if time - since < Self.tapLimit {
                 state = .locked
-                onIndicator(.recording(locked: true, mode: chosenMode))
+                showRecording()
             } else {
                 process()
             }
@@ -65,6 +67,9 @@ import Foundation
             process()
         case (.otherKey, .holding):
             cancel()
+        case (.otherKey, .unlocking), (.insertLast, .unlocking):
+            // A shortcut with the key in it, such as ⌘C, and not the tap that ends the recording.
+            state = .locked
         case (.insertLast, .holding):
             recorder.cancel()
             insertLast()
@@ -75,8 +80,7 @@ import Foundation
             case .structured: .clean
             case .clean: nil
             }
-            if case .holding = state { onIndicator(.recording(locked: false, mode: chosenMode)) }
-            else { onIndicator(.recording(locked: true, mode: chosenMode)) }
+            showRecording()
             return true
         case (.escape, .idle):
             return false
@@ -106,16 +110,27 @@ import Foundation
     private func start(at time: TimeInterval) {
         chosenMode = nil
         transcriber.prepare()
-        do {
-            try recorder.start()
-            state = .holding(since: time)
-            onIndicator(.recording(locked: false))
-            vocabulary = Task {
-                await vocabularySource.vocabulary(for: (try? target.focus())?.folder)
-            }
-        } catch {
-            onIndicator(.failed(error.localizedDescription))
+        state = .holding(since: time)
+        vocabulary = Task {
+            await vocabularySource.vocabulary(for: (try? target.focus())?.folder)
         }
+        isMicrophoneOpen = false
+        recorder.start { [weak self] error in
+            guard let self else { return }
+            if let error {
+                vocabulary?.cancel()
+                state = .idle
+                return onIndicator(.failed(error.localizedDescription))
+            }
+            isMicrophoneOpen = true
+            showRecording()
+        }
+    }
+
+    private func showRecording() {
+        guard isMicrophoneOpen else { return }
+        let isHeld = if case .holding = state { true } else { false }
+        onIndicator(.recording(locked: !isHeld, mode: chosenMode))
     }
 
     private func cancel() {
@@ -135,7 +150,7 @@ import Foundation
     }
 
     private func process() {
-        run { [chosenMode, recorder] in try await self.insertText(of: await recorder.stop(), mode: chosenMode) }
+        run { [chosenMode, recorder] in try await self.insertText(of: try await recorder.stop(), mode: chosenMode) }
     }
 
     /// Does the work of a Dictation after the recording, and shows how it ended.

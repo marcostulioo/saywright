@@ -22,9 +22,11 @@ public struct Recording: Equatable, Sendable {
 }
 
 @MainActor public protocol Recorder: AnyObject {
-    func start() throws
-    /// Finishes the recording; may take a moment to keep the last syllable.
-    func stop() async -> Recording
+    /// Returns at once, since a microphone can take over a second to open. `opened` is called when it records,
+    /// or with the reason why it cannot; never after `stop` or `cancel`.
+    func start(opened: @escaping @MainActor (Error?) -> Void)
+    /// Finishes the recording; may take a moment to open the microphone and to keep the last syllable.
+    func stop() async throws -> Recording
     func cancel()
 }
 
