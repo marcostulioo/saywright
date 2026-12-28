@@ -15,7 +15,7 @@ The User speaks Brazilian Portuguese mixed with English terms, which is where ex
 
 ## Solution
 
-Saywright is a macOS menu bar app. The User holds Shift+fn, speaks, and releases. A small voice indicator in the bottom right corner shows that it is listening. The speech is transcribed on the Mac, rewritten by an open-weight LLM, and typed into the prompt of the focused CLI, where the User reads it and presses Enter.
+Saywright is a macOS menu bar app. The User holds Shift+fn, speaks, and releases. A small voice indicator at the bottom center of the screen shows that it is listening. The speech is transcribed on the Mac, rewritten by an open-weight LLM, and typed into the prompt of the focused CLI, where the User reads it and presses Enter.
 
 Short speech goes in as it was heard. Long speech becomes a structured prompt. Names from the open repository and a personal dictionary help get technical terms right. Audio never leaves the Mac, and if the LLM fails the User still gets the original text.
 
@@ -51,7 +51,7 @@ Short speech goes in as it was heard. Long speech becomes a structured prompt. N
 ### Seeing what is happening
 
 10. As the User, I want a voice indicator with waves that follow my microphone, so that I know I am being heard.
-11. As the User, I want the indicator in the bottom right corner, so that it does not cover the prompt.
+11. As the User, I want the indicator at the bottom center of the screen, so that I see it without looking away from my work.
 12. As the User, I want it to show the elapsed time and whether recording is locked, so that I never record by accident.
 13. As the User, I want distinct processing, inserted and failed states, so that I know what to expect.
 14. As the User, I want the indicator to appear only during a Dictation and never take focus, so that my terminal keeps receiving the text.

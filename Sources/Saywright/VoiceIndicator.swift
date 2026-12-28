@@ -116,7 +116,12 @@ private struct ProseLines: View {
     }
 }
 
-/// The indicator's window: bottom right, above everything, and never focused.
+/// Where the indicator goes: centered at the bottom of the part of the screen that the menu bar and the Dock leave free.
+func indicatorFrame(for size: NSSize, in area: NSRect) -> NSRect {
+    NSRect(x: (area.midX - size.width / 2).rounded(), y: area.minY + 8, width: size.width, height: size.height)
+}
+
+/// The indicator's window: bottom center, above everything, and never focused.
 @MainActor final class VoiceIndicator {
     private let model = IndicatorModel()
     private let panel: NSPanel
@@ -163,7 +168,7 @@ private struct ProseLines: View {
         let size = view.fittingSize
         // The screen with the focused window, or the main one.
         guard let area = NSScreen.main?.visibleFrame else { return }
-        panel.setFrame(NSRect(x: area.maxX - size.width - 8, y: area.minY + 8, width: size.width, height: size.height), display: true)
+        panel.setFrame(indicatorFrame(for: size, in: area), display: true)
     }
 }
 
