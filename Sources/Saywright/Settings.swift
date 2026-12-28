@@ -26,8 +26,6 @@ enum LLMService: String, CaseIterable {
 
 /// The User's choices: in the app's defaults, except the API keys, which are in the Keychain.
 @MainActor final class Settings {
-    /// Open weights, and fast on both services. Provisional until the evals pick one.
-    static let hostedModel = "openai/gpt-oss-120b"
     static let defaultLocalModel = "qwen3.5:4b"
 
     private let defaults = UserDefaults.standard
@@ -94,8 +92,8 @@ enum LLMService: String, CaseIterable {
 
     var llm: LLMConfig {
         switch service {
-        case .groq: LLMConfig(server: .groq(key: apiKey(for: .groq)), model: Self.hostedModel)
-        case .openRouter: LLMConfig(server: .openRouter(key: apiKey(for: .openRouter)), model: Self.hostedModel)
+        case .groq: LLMConfig(server: .groq(key: apiKey(for: .groq)), model: LLMConfig.hostedModel)
+        case .openRouter: LLMConfig(server: .openRouter(key: apiKey(for: .openRouter)), model: LLMConfig.hostedModel)
         case .local: LLMConfig(server: .local(address: localAddress), model: localModel)
         }
     }

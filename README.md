@@ -54,7 +54,7 @@ The engine reaches the outside only through small protocols (`Recorder`, `Transc
 |---|---|
 | **Swift 6, SwiftUI, AppKit** | The key, the microphone, permissions and Ghostty automation are all macOS APIs. The app is about 0.5 MB |
 | **whisper.cpp**, large-v3-turbo q5 | Runs on the GPU and takes hints. It runs in its own process, which leaves memory after 10 idle minutes |
-| **Groq** or **OpenRouter**, gpt-oss-120b | Open weights and fast, free on Groq up to a daily limit. Any OpenAI-compatible server on your Mac works too |
+| **Groq** or **OpenRouter**, Qwen 3.8 27B | Open weights and fast, free on Groq up to a daily limit. Chosen by the evals over the larger gpt-oss-120b, which inverted corrections and added things nobody said. Any OpenAI-compatible server on your Mac works too |
 | **Ghostty's AppleScript API** | Tells which folder the terminal is in and inserts text without touching the clipboard |
 | **Swift Testing** | Works with the Command Line Tools alone, without Xcode |
 

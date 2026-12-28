@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 
 public struct LLMConfig: Equatable, Sendable {
     public enum Server: Equatable, Sendable {
@@ -14,6 +15,10 @@ public struct LLMConfig: Equatable, Sendable {
         self.server = server
         self.model = model
     }
+
+    /// Open weights, and on both hosted services. Chosen by the evals: it keeps to what was said, while
+    /// gpt-oss-120b wrote a text of its own and inverted corrections.
+    public static let hostedModel = "qwen/qwen3.8-27b"
 
     private static let openRouter = URL(string: "https://openrouter.ai/api/v1")!
     private static let groq = URL(string: "https://api.groq.com/openai/v1")!
@@ -73,9 +78,9 @@ public struct LLMConfig: Equatable, Sendable {
         let answer = (try? JSONDecoder().decode(Completion.self, from: data))?.choices.first
         // Some local servers give no reason.
         guard ["stop", nil].contains(answer?.finish_reason) else { throw UserError("The LLM's answer was cut off") }
-        let final = (answer?.message.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let final = (answer?.message.content ?? "").withPlainCharacters.trimmingCharacters(in: .whitespacesAndNewlines)
         guard final.isEmpty || Self.isCleanup(final, of: original, mode: mode) else { throw UserError("The LLM changed too much") }
-        return final
+        return mode == .structured && original.isEnglish ? RewritePrompt.withEnglishTitles(final) : final
     }
 
     private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -118,23 +123,23 @@ public struct LLMConfig: Equatable, Sendable {
             let data_collection = "deny"
             let sort = "throughput"
         }
-        struct Reasoning: Encodable { let effort = "low" }
+        struct Reasoning: Encodable { let effort = "none" }
         let model: String
         let messages: [Message]
         let temperature = 0
         let provider: Provider?
         let reasoning: Reasoning?
-        /// The same for the other servers. Local models such as Qwen think by default, which would use up the time limit.
+        /// The same for the other servers. Models such as Qwen think by default, which would use up the time limit.
         let reasoning_effort: String?
     }
 
     private static func request(for original: String, mode: RewriteMode, names: [String], _ config: LLMConfig) throws -> URLRequest {
         guard let baseURL = config.baseURL else { throw UserError("The local server's address is not on this Mac") }
         let examples = RewritePrompt.examples(for: mode).flatMap {
-            [Message(role: "user", content: RewritePrompt.mark($0)), Message(role: "assistant", content: $1)]
+            [Message(role: "user", content: RewritePrompt.mark($0, for: mode)), Message(role: "assistant", content: $1)]
         }
         let messages = [Message(role: "system", content: RewritePrompt.instructions(for: mode) + RewritePrompt.offer(names))] + examples
-            + [Message(role: "user", content: RewritePrompt.mark(original))]
+            + [Message(role: "user", content: RewritePrompt.mark(original, for: mode))]
         var request = URLRequest(url: baseURL.appending(path: "chat/completions"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -150,12 +155,19 @@ public struct LLMConfig: Equatable, Sendable {
         request.httpBody = try JSONEncoder().encode(Body(model: config.model, messages: messages,
                                                          provider: isOpenRouter ? .init() : nil,
                                                          reasoning: isOpenRouter ? .init() : nil,
-                                                         reasoning_effort: isOpenRouter ? nil : config.isLocal ? "none" : "low"))
+                                                         reasoning_effort: isOpenRouter ? nil : "none"))
         return request
     }
 }
 
 extension String {
+    var isEnglish: Bool { NLLanguageRecognizer.dominantLanguage(for: self) == .english }
+
+    /// LLMs like the hyphens and spaces that do not break a line. In a file name, a command or a search they do not work.
+    var withPlainCharacters: String {
+        replacing("\u{2010}", with: "-").replacing("\u{2011}", with: "-").replacing("\u{00A0}", with: " ").replacing("\u{202F}", with: " ")
+    }
+
     /// The dash of a list is not a word.
     var wordCount: Int { split(whereSeparator: \.isWhitespace).count { $0.contains { $0.isLetter || $0.isNumber } } }
 }

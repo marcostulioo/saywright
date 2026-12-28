@@ -113,7 +113,7 @@
       "Redis",
       "SQS",
       "infra",
-      "(dois mil|2\\.?000|2 mil)",
+      "(dois mil|2 mil|2[. ]?000)",
       "perder",
       "local"
     ],
@@ -190,6 +190,49 @@
       "\\*\\*",
       "log de erro",
       "teste"
+    ]
+  },
+  {
+    "name": "corrections",
+    "said": "seguinte cria uma rotina de backup do postgres pra rodar meia noite aliás duas da manhã porque meia noite tem o fechamento e guarda no s3 por quinze dias quer dizer trinta dias que é o que o jurídico pediu compacta com gzip na verdade usa zstd que é mais rápido e se falhar avisa no canal do slack infra alertas",
+    "must": [
+      "(duas|2|2h|02:00) ?(h|horas|da manhã)?",
+      "fechamento",
+      "S3",
+      "(trinta|30) dias",
+      "jurídico",
+      "zstd",
+      "rápido",
+      "falhar",
+      "Slack",
+      "infra.?alertas"
+    ],
+    "mustNot": [
+      "(quinze|15) dias",
+      "gzip",
+      "\\*\\*",
+      "teste"
+    ]
+  },
+  {
+    "name": "mixed-kinds",
+    "said": "o build do ci tá levando vinte e dois minutos antes era nove acho que começou quando a gente ligou o source map em produção queria que você olhasse isso e já aproveita e me diz se vale a pena trocar o webpack pelo vite mas não troca nada ainda só me fala o que ganharia ah e o cache do ci eu já limpei não adiantou",
+    "must": [
+      "(vinte e dois|22) min",
+      "(nove|9)",
+      "acho|talvez|suspeit",
+      "source.?map",
+      "produção",
+      "webpack",
+      "Vite",
+      "não tro",
+      "cache",
+      "limp"
+    ],
+    "mustNot": [
+      "\\*\\*",
+      "recomend",
+      "esbuild"
     ]
   }
 ]

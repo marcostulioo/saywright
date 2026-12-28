@@ -11,7 +11,7 @@ import Testing
     }
 
     func rewriter(_ http: FakeHTTP, _ server: LLMConfig.Server = .openRouter(key: "sk-test")) -> ChatRewriter {
-        ChatRewriter(config: { LLMConfig(server: server, model: "openai/gpt-oss-120b") }, transport: http.transport)
+        ChatRewriter(config: { LLMConfig(server: server, model: LLMConfig.hostedModel) }, transport: http.transport)
     }
 
     func sentBody(_ http: FakeHTTP) throws -> [String: Any] {
@@ -25,7 +25,7 @@ import Testing
         let request = try #require(http.requests.first)
         #expect(request.url?.absoluteString == "https://openrouter.ai/api/v1/chat/completions")
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-test")
-        #expect(try sentBody(http)["model"] as? String == "openai/gpt-oss-120b")
+        #expect(try sentBody(http)["model"] as? String == "qwen/qwen3.8-27b")
     }
 
     @Test func openRouterMayOnlyUseEndpointsThatKeepNothing() async throws {
@@ -56,7 +56,6 @@ import Testing
         let body = try sentBody(http)
         #expect(body["provider"] == nil)
         #expect(body["reasoning"] == nil, "Groq refuses fields it does not know")
-        #expect(body["reasoning_effort"] as? String == "low")
         #expect(groq.timeLimit(for: .clean) == rewriter(http).timeLimit(for: .clean))
     }
 
@@ -169,6 +168,53 @@ import Testing
 
     @Test func aServerThatDoesNotSayWhyItStoppedIsTrusted() async throws {
         #expect(try await rewriter(Self.answer("Roda os testes.", finish: nil)).rewrite("roda os testes", mode: .clean, names: []) == "Roda os testes.")
+    }
+
+    /// Thinking would use up the time limit, and the evals pass without it.
+    @Test(arguments: [LLMConfig.Server.groq(key: "k"), .openRouter(key: "k"), .local(address: "http://localhost:11434/v1")])
+    func noServerIsAskedToThink(server: LLMConfig.Server) async throws {
+        let http = Self.answer("Roda o lint.")
+        _ = try await rewriter(http, server).rewrite("roda o lint", mode: .structured, names: [])
+        let body = try sentBody(http)
+        #expect((body["reasoning_effort"] ?? (body["reasoning"] as? [String: Any])?["effort"]) as? String == "none")
+    }
+
+    /// The model writes the titles of the examples, which are in Portuguese.
+    @Test func anEnglishDictationGetsEnglishTitles() async throws {
+        let said = "the checkout test is flaky it fails about one in ten runs find the root cause and do not just add a retry"
+        let answer = "Problema: the checkout test is flaky.\n\nDetalhes:\n- It fails about one in ten runs.\n\nPedido:\n- Find the root cause.\n\nRestrições:\n- Do not just add a retry."
+        let final = try await rewriter(Self.answer(answer)).rewrite(said, mode: .structured, names: [])
+        #expect(final == "Problem: the checkout test is flaky.\n\nDetails:\n- It fails about one in ten runs.\n\nRequest:\n- Find the root cause.\n\nConstraints:\n- Do not just add a retry.")
+    }
+
+    @Test func onlyTitlesAreTranslated() async throws {
+        let said = "the screen shows Problema: sem conexão when the network is off please translate it"
+        let answer = "Objetivo: translate the message shown when the network is off.\n\nContexto:\n- The screen shows \"Problema: sem conexão\"."
+        let final = try await rewriter(Self.answer(answer)).rewrite(said, mode: .structured, names: [])
+        #expect(final == "Goal: translate the message shown when the network is off.\n\nContext:\n- The screen shows \"Problema: sem conexão\".")
+    }
+
+    @Test func portugueseWithEnglishTermsKeepsItsTitles() async throws {
+        let said = "faz o deploy do backend no staging roda o build e o lint depois abre o pull request com o fix do login"
+        let answer = "Objetivo: fazer o deploy do backend no staging.\n\nRequisitos:\n- Rodar o build e o lint.\n- Depois abrir o pull request com o fix do login."
+        #expect(try await rewriter(Self.answer(answer)).rewrite(said, mode: .structured, names: []) == answer)
+    }
+
+    /// What comes last is followed best.
+    @Test func organizingEndsWithTheRuleThatMattersMost() async throws {
+        let http = Self.answer("Objetivo: oi")
+        _ = try await rewriter(http).rewrite("oi", mode: .structured, names: [])
+        let messages = try #require(try sentBody(http)["messages"] as? [[String: String]])
+        for message in messages where message["role"] == "user" {
+            #expect(message["content"]?.contains("</dictation>\n\n") == true)
+            #expect(message["content"]?.hasSuffix(RewritePrompt.reminder) == true)
+        }
+    }
+
+    /// They look like a hyphen and a space, but a search or a command with them does not work.
+    @Test func hyphensAndSpacesArePlainOnes() async throws {
+        let http = Self.answer("Manda 2\u{202F}000 e\u{2011}mails\u{00A0}hoje.")
+        #expect(try await rewriter(http).rewrite("manda dois mil e-mails hoje", mode: .clean, names: []) == "Manda 2 000 e-mails hoje.")
     }
 
     /// Organizing must not lose details. What goes in then is all that was said.

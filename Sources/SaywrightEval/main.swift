@@ -19,11 +19,20 @@ let arguments = CommandLine.arguments.dropFirst()
 guard let file = arguments.first, let mode = RewriteMode(rawValue: URL(filePath: file).deletingPathExtension().lastPathComponent) else { fatalError("usage: SaywrightEval <clean.json or structured.json> [model]") }
 let server = environment["LLM_BASE_URL"].map(LLMConfig.Server.local) 
     ?? environment["GROQ_API_KEY"].flatMap { $0.isEmpty ? nil : .groq(key: $0) } ?? .openRouter(key: environment["OPENROUTER_API_KEY"])
-let config = LLMConfig(server: server, model: arguments.dropFirst().first ?? "openai/gpt-oss-120b")
-let rewriter = ChatRewriter(config: { config }, transport: urlSessionTransport)
+let config = LLMConfig(server: server, model: arguments.dropFirst().first ?? LLMConfig.hostedModel)
+/// What the LLM said last, to see why an answer was refused.
+var lastAnswer = ""
+let rewriter = ChatRewriter(config: { config }, transport: { request in
+    let (data, response) = try await urlSessionTransport(request)
+    await MainActor.run { lastAnswer = String(decoding: data, as: UTF8.self) }
+    return (data, response)
+})
 guard rewriter.isSetUp else { fatalError("Set GROQ_API_KEY, OPENROUTER_API_KEY, or LLM_BASE_URL to a server on this Mac") }
 
-let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: URL(filePath: file)))
+// CASES=name,name runs only some, since the free requests of a day are few.
+let chosen = environment["CASES"]?.split(separator: ",").map(String.init)
+let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: URL(filePath: file))).filter { chosen?.contains($0.name) ?? true }
+guard !cases.isEmpty else { exit(0) }
 var passed = 0
 var times: [Double] = []
 print("# \(config.model) on \(file)\n\n| Case | Result | Time | Text |\n|---|---|---|---|")
@@ -39,6 +48,7 @@ for test in cases {
         problems += try test.mustNot.filter { try matches($0, text) }.map { "has \($0)" }
     } catch {
         problems = [error.localizedDescription]
+        text = lastAnswer.replacing("\\n", with: "<br>")
     }
     let seconds = (ContinuousClock.now - start) / .seconds(1)
     times.append(seconds)
