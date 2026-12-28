@@ -3,6 +3,7 @@ import Foundation
 public struct LLMConfig: Equatable, Sendable {
     public enum Server: Equatable, Sendable {
         case openRouter(key: String?)
+        case groq(key: String?)
         /// An OpenAI-compatible server, at the address the User typed.
         case local(address: String)
     }
@@ -15,12 +16,15 @@ public struct LLMConfig: Equatable, Sendable {
     }
 
     private static let openRouter = URL(string: "https://openrouter.ai/api/v1")!
+    private static let groq = URL(string: "https://api.groq.com/openai/v1")!
+    var isGroq: Bool { if case .groq = server { true } else { false } }
     var isLocal: Bool { if case .local = server { true } else { false } }
 
     /// Where the API is. Nil for a local server that is not on this Mac: nothing may be sent then.
     var baseURL: URL? {
         switch server {
         case .openRouter: Self.openRouter
+        case .groq: Self.groq
         case .local(let address): Self.isOnThisMac(address) ? URL(string: address) : nil
         }
     }
@@ -45,7 +49,7 @@ public struct LLMConfig: Equatable, Sendable {
 
     public var isSetUp: Bool {
         switch config().server {
-        case .openRouter(let key): key?.isEmpty == false
+        case .openRouter(let key), .groq(let key): key?.isEmpty == false
         case .local: true
         }
     }
@@ -63,7 +67,7 @@ public struct LLMConfig: Equatable, Sendable {
         case 200: break
         case 401: throw UserError("The API key was refused")
         case 402: throw UserError("OpenRouter is out of credits")
-        case 429: throw UserError("The LLM is busy")
+        case 429: throw UserError(config().isGroq ? "Groq's free limit was reached" : "The LLM is busy")
         case let status: throw UserError("The LLM failed (HTTP \(status))")
         }
         let answer = (try? JSONDecoder().decode(Completion.self, from: data))?.choices.first
@@ -120,7 +124,7 @@ public struct LLMConfig: Equatable, Sendable {
         let temperature = 0
         let provider: Provider?
         let reasoning: Reasoning?
-        /// Local models such as Qwen think by default, which would use up the time limit.
+        /// The same for the other servers. Local models such as Qwen think by default, which would use up the time limit.
         let reasoning_effort: String?
     }
 
@@ -134,11 +138,19 @@ public struct LLMConfig: Equatable, Sendable {
         var request = URLRequest(url: baseURL.appending(path: "chat/completions"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if case .openRouter(let key?) = config.server { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        // OpenRouter routes to many providers and takes fields of its own; the others refuse them.
+        var isOpenRouter = false
+        switch config.server {
+        case .openRouter(let key):
+            isOpenRouter = true
+            request.setValue("Bearer \(key ?? "")", forHTTPHeaderField: "Authorization")
+        case .groq(let key): request.setValue("Bearer \(key ?? "")", forHTTPHeaderField: "Authorization")
+        case .local: break
+        }
         request.httpBody = try JSONEncoder().encode(Body(model: config.model, messages: messages,
-                                                         provider: config.isLocal ? nil : .init(),
-                                                         reasoning: config.isLocal ? nil : .init(),
-                                                         reasoning_effort: config.isLocal ? "none" : nil))
+                                                         provider: isOpenRouter ? .init() : nil,
+                                                         reasoning: isOpenRouter ? .init() : nil,
+                                                         reasoning_effort: isOpenRouter ? nil : config.isLocal ? "none" : "low"))
         return request
     }
 }

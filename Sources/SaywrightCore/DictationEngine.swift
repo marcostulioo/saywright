@@ -4,8 +4,9 @@ import Foundation
 @MainActor public final class DictationEngine {
     /// Releasing the key sooner than this is a tap, which locks recording.
     static let tapLimit: TimeInterval = 0.3
-    /// Speech with more words than this is structured, unless the User chooses.
-    static let mostCleanWords = 60
+    /// Text up to this long, about 45 words, goes in as it was heard unless the User chooses a mode: there is little
+    /// to organize in it, and it gets there sooner and without leaving the Mac.
+    static let longestWithoutLLM = 250
     /// How long to wait for the project's names after the User has stopped speaking.
     static let vocabularyLimit: Duration = .milliseconds(300)
 
@@ -30,7 +31,7 @@ import Foundation
     private var state = State.idle
     /// Until then the User is not told to speak.
     private var isMicrophoneOpen = false
-    /// The mode the User asked for in this Dictation; nil when the length decides.
+    /// The mode the User asked for in this Dictation; nil when the length and the app decide.
     private var chosenMode: RewriteMode?
     private var processing: Task<Void, Never>?
     /// The last recording if it could not be transcribed, so that what was said is not lost.
@@ -187,8 +188,7 @@ import Foundation
 
         var text = original
         var outcome = Indicator.inserted
-        if rewriter.isSetUp {
-            let mode = chosenMode ?? automaticMode(for: original)
+        if rewriter.isSetUp, let mode = chosenMode ?? automaticMode(for: original) {
             do { text = try await rewrite(original, mode: mode, names: vocabulary.shareableNames(for: original)) } catch { outcome = .insertedOriginal(error.localizedDescription) }
             try Task.checkCancellation()
         }
@@ -209,9 +209,10 @@ import Foundation
     }
 
     /// The sections are made for coding agents; an email, a chat message or a shell command only needs cleaning.
-    private func automaticMode(for text: String) -> RewriteMode {
-        let isAgent = (try? target.focus())?.kind == .agent
-        return isAgent && text.wordCount > Self.mostCleanWords ? .structured : .clean
+    /// Nil when the text goes in as it was heard.
+    private func automaticMode(for text: String) -> RewriteMode? {
+        guard text.count > Self.longestWithoutLLM else { return nil }
+        return (try? target.focus())?.kind == .agent ? .structured : .clean
     }
 
     private func rewrite(_ original: String, mode: RewriteMode, names: [String]) async throws -> String {

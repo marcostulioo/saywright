@@ -91,7 +91,7 @@ public struct Focus: Equatable, Sendable {
 /// What the voice indicator shows.
 public enum Indicator: Equatable, Sendable {
     case hidden
-    /// `mode` is the one the User asked for; nil when the length decides.
+    /// `mode` is the one the User asked for; nil when the length and the app decide.
     case recording(locked: Bool, mode: RewriteMode? = nil)
     case processing
     case inserted

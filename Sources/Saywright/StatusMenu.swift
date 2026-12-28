@@ -46,8 +46,8 @@ import ServiceManagement
         var items = [info("Hold \(settings.chord.title) to dictate"), info("Tap it to lock, Esc to cancel"),
                      info("Tab while recording: structured or clean"),
                      info("V while holding: insert the last one again")]
-        if !settings.usesLocalLLM, !settings.hasAPIKey {
-            items.append(ActionItem("Add an API key to clean up what you say…") { [weak self] in self?.askForAPIKey() })
+        if settings.lacksAPIKey {
+            items.append(ActionItem("Add an API key to organize long dictations…") { [weak self] in self?.askForAPIKey() })
         }
         return items
     }
@@ -124,18 +124,26 @@ import ServiceManagement
     }
 
     private var llmItem: NSMenuItem {
-        let remove = ActionItem("Remove API Key") { [settings] in
-            do { try settings.setAPIKey("") } catch { NSAlert(error: error).runModal() }
+        let service = settings.service
+        var items: [NSMenuItem] = LLMService.allCases.map { option in
+            ActionItem(option.title, isOn: option == service) { [weak self, settings] in
+                settings.service = option
+                if settings.lacksAPIKey { self?.askForAPIKey() }
+            }
         }
-        remove.isEnabled = settings.hasAPIKey
-        return submenu("Cleanup", [
-            ActionItem("OpenRouter, no data retention", isOn: !settings.usesLocalLLM) { [settings] in settings.usesLocalLLM = false },
-            ActionItem("Local server, fully offline", isOn: settings.usesLocalLLM) { [settings] in settings.usesLocalLLM = true },
-            .separator(),
-            ActionItem("OpenRouter API Key…") { [weak self] in self?.askForAPIKey() },
-            remove,
-            ActionItem("Local Server…") { [weak self] in self?.askForLocalServer() },
-        ])
+        items.append(.separator())
+        if service == .local {
+            items.append(ActionItem("Address and Model…") { [weak self] in self?.askForLocalServer() })
+        } else {
+            items.append(ActionItem(settings.lacksAPIKey ? "Add API Key…" : "Change API Key…") { [weak self] in self?.askForAPIKey() })
+            let remove = ActionItem("Remove API Key") { [settings] in
+                do { try settings.setAPIKey("", for: service) } catch { NSAlert(error: error).runModal() }
+            }
+            remove.isEnabled = !settings.lacksAPIKey
+            items.append(remove)
+        }
+        items += [.separator(), info("Only for long dictations, or when you press Tab")]
+        return submenu("Cleanup", items)
     }
 
     private var vocabularyItem: NSMenuItem {
@@ -171,12 +179,18 @@ import ServiceManagement
     }
 
     private func askForAPIKey() {
+        let service = settings.service
+        guard let page = service.keyPage else { return }
         let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
-        field.placeholderString = settings.hasAPIKey ? "Saved. Type a new one to replace it" : "sk-or-…"
-        guard ask("OpenRouter API key", "It is stored in your Keychain. What you say is sent as text, with the similar terms of your dictionary and shared folders. Audio is never sent.", field) else { return }
+        field.placeholderString = settings.lacksAPIKey ? "Paste the key here" : "Saved. Type a new one to replace it"
+        guard ask("\(service == .groq ? "Groq" : "OpenRouter") API key", """
+            Create one at \(page). It is stored in your Keychain.
+
+            Long dictations are sent as text, with the similar terms of your dictionary and shared folders. Audio is never sent.
+            """, field) else { return }
         let key = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return }
-        do { try settings.setAPIKey(key) } catch { NSAlert(error: error).runModal() }
+        do { try settings.setAPIKey(key, for: service) } catch { NSAlert(error: error).runModal() }
     }
 
     private func askForLocalServer() {
@@ -194,7 +208,6 @@ import ServiceManagement
         settings.localAddress = typed
         let name = model.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         settings.localModel = name.isEmpty ? Settings.defaultLocalModel : name
-        settings.usesLocalLLM = true
     }
 
     private func ask(_ title: String, _ explanation: String, _ view: NSView) -> Bool {

@@ -17,7 +17,7 @@ The User speaks Brazilian Portuguese mixed with English terms, which is where ex
 
 Saywright is a macOS menu bar app. The User holds Shift+fn, speaks, and releases. A small voice indicator in the bottom right corner shows that it is listening. The speech is transcribed on the Mac, rewritten by an open-weight LLM, and typed into the prompt of the focused CLI, where the User reads it and presses Enter.
 
-Short speech is only cleaned. Long speech becomes a structured prompt. Names from the open repository and a personal dictionary help get technical terms right. Audio never leaves the Mac, and if the LLM fails the User still gets the original text.
+Short speech goes in as it was heard. Long speech becomes a structured prompt. Names from the open repository and a personal dictionary help get technical terms right. Audio never leaves the Mac, and if the LLM fails the User still gets the original text.
 
 **Success:** the User dictates to Claude Code and Codex for two weeks without going back to typing out of frustration. The portfolio value comes from that use and its published measurements.
 
@@ -157,9 +157,9 @@ Short speech is only cleaned. Long speech becomes a structured prompt. Names fro
 
 ### Rewriting
 
-- An open-weight model through OpenRouter, restricted in code to endpoints with zero data retention, as in `meeting-copilot`. The model is chosen by evals.
-- The offline mode uses an OpenAI-compatible server on this Mac. Any address other than OpenRouter must be local.
-- Up to about 60 words is Clean; above that is Structured. The limit is a first guess to tune with use. Tab while recording chooses the mode for that Dictation.
+- An open-weight model through Groq, whose free plan is enough for personal use, or through OpenRouter, restricted in code to endpoints with zero data retention. The model is chosen by evals.
+- The offline mode uses an OpenAI-compatible server on this Mac. Any other address must be local.
+- Up to 250 characters the Original Text goes in without an LLM. Above that is Structured in Claude Code and Codex, and Clean in other apps. The limit is a first guess to tune with use. Tab while recording chooses the mode for that Dictation.
 - Output is Portuguese. The dictated text is data to rewrite, never an instruction to follow.
 - For Clean, the Original Text is inserted if there is no answer within 3 s. Structured gets 8 s. A local LLM gets 10 s and 30 s.
 

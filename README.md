@@ -11,13 +11,13 @@ Good prompts are long, and typing them is slow. Raw speech is fast but makes a b
 ## What it does
 
 - **Hold Shift + fn to talk, release to insert.** Tap it to keep recording hands-free, and tap again to stop. The key can be changed.
-- **Short speech is cleaned, long speech is structured.** Above 60 words, a dictation into Claude Code or Codex becomes Objetivo, Contexto, Requisitos and Restrições. Press Tab while recording to choose.
+- **Short speech goes in at once, long speech is organized.** Above 250 characters, about 45 words, an LLM cleans the text up, and in Claude Code or Codex turns it into Objetivo, Contexto, Requisitos and Restrições. Shorter text needs no LLM and never leaves the Mac. Press Tab while recording to choose.
 - **It knows your project.** Branch, file and symbol names from the repository open in the focused Ghostty terminal are used to fix what was misheard. A personal dictionary covers the rest.
 - **Long prompts stay readable.** Claude Code collapses long pastes into `[Pasted text]`. Saywright sends one line at a time, so you can read and edit the prompt before sending it.
 - **It never presses Enter, and never loses what you said.** A terminal running anything else gets one line, because a line break can run a command there. If the LLM is slow or offline, the text goes in as it was heard. The last 7 days are in the menu.
 - **Audio never leaves the Mac** and is never written to disk.
 
-In Ghostty, Saywright knows which program and which project are in front of you. In other terminals and apps the text is cleaned and pasted at once: no project names, and sections only if you press Tab.
+In Ghostty, Saywright knows which program and which project are in front of you. In other terminals and apps the text is pasted at once: no project names, and sections only if you press Tab.
 
 | While holding the key | |
 |---|---|
@@ -54,7 +54,7 @@ The engine reaches the outside only through small protocols (`Recorder`, `Transc
 |---|---|
 | **Swift 6, SwiftUI, AppKit** | The key, the microphone, permissions and Ghostty automation are all macOS APIs. The app is about 0.5 MB |
 | **whisper.cpp**, large-v3-turbo q5 | Runs on the GPU and takes hints. It runs in its own process, which leaves memory after 10 idle minutes |
-| **OpenRouter**, gpt-oss-120b | Open weights, fast, and served by endpoints without data retention, which every request demands. Any OpenAI-compatible server on your Mac works too |
+| **Groq** or **OpenRouter**, gpt-oss-120b | Open weights and fast, free on Groq up to a daily limit. Any OpenAI-compatible server on your Mac works too |
 | **Ghostty's AppleScript API** | Tells which folder the terminal is in and inserts text without touching the clipboard |
 | **Swift Testing** | Works with the Command Line Tools alone, without Xcode |
 
@@ -80,7 +80,15 @@ macOS then asks for:
 | Automation, for Ghostty | To insert text and read the terminal's folder |
 | Desktop or Documents | Only if your project is there, to read its names |
 
-To clean up what you say, add an [OpenRouter key](https://openrouter.ai/keys) in the menu, or choose a local server under **Cleanup**. Without either, Saywright inserts what it heard.
+To have long dictations cleaned up and organized, choose a service under **Cleanup** in the menu:
+
+| Service | Cost | Your text |
+|---|---|---|
+| [Groq](https://console.groq.com/keys), the default | Free, up to a daily limit | [Not kept by default](https://console.groq.com/docs/your-data), except to investigate errors or abuse. Turn on Zero Data Retention in its Data Controls to rule that out |
+| [OpenRouter](https://openrouter.ai/keys) | Paid per use, far less than a cent per dictation | Every request demands an endpoint with zero data retention |
+| A local server, such as Ollama | Free | Never leaves the Mac |
+
+Without a key, Saywright inserts what it heard.
 
 If fn opens the emoji picker, set **System Settings › Keyboard › Press 🌐 key to** to **Do Nothing**, or choose another key in the menu.
 
@@ -100,20 +108,20 @@ me@example.com: my email
 | Data | Where it goes |
 |---|---|
 | Audio | Stays in memory on your Mac, and is dropped after transcription. If that fails, it is kept until you retry it, dictate something else or quit |
-| What you said, as text | To OpenRouter, only to endpoints with zero data retention, or to your local server. Redirects are refused, so a local server cannot pass it on that way |
+| What you said, as text | Only dictations above 250 characters, or when you press Tab: to the one service you chose, Groq, OpenRouter or your local server. Redirects are refused, so a local server cannot pass it on that way |
 | Names of files and symbols | Used on your Mac to hear them right, so one that you say is in the text. Others that only sound like it go to the LLM from folders you allowed in the menu. None by default |
 | Personal dictionary | Only the terms that you said, or that sound like something you said |
 | File contents | Read on your Mac to find names, and never sent |
 | History | A file only you can read, for 7 days |
-| API key | The Keychain |
+| API keys | The Keychain |
 
-OpenRouter also counts endpoints that keep text for safety review as eligible, unless your account is set to ZDR only. To rule those out, turn on ZDR in your OpenRouter privacy settings.
+With OpenRouter, only endpoints with zero data retention are used. It also counts endpoints that keep text for safety review as eligible, unless your account is set to ZDR only. To rule those out, turn on ZDR in your OpenRouter privacy settings.
 
 ## Tests
 
 ```sh
 scripts/test.sh                                   # everything; uses the real Whisper if its model is installed
-scripts/eval-rewrite.sh                           # the LLM on fixed dictations; copy .env.example to .env and add a key
+scripts/eval-rewrite.sh                           # the LLM on fixed dictations; copy .env.example to .env and add a key; about 5 minutes on Groq
 ```
 
 Tests drive the engine through its public interface with fakes for the microphone, Whisper, the LLM and the clock, and check what the user would notice. The evals check that the LLM adds nothing, loses nothing, and does not answer a dictated question.

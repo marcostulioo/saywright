@@ -2,15 +2,37 @@ import Foundation
 import SaywrightCore
 import Security
 
-/// The User's choices: in the app's defaults, except the API key, which is in the Keychain.
+/// Where long dictations are cleaned up and organized.
+enum LLMService: String, CaseIterable {
+    case groq, openRouter, local
+
+    var title: String {
+        switch self {
+        case .groq: "Groq, free with a daily limit"
+        case .openRouter: "OpenRouter, paid per use"
+        case .local: "Local server, fully offline"
+        }
+    }
+
+    /// Nil when it needs no key.
+    var keyPage: String? {
+        switch self {
+        case .groq: "console.groq.com/keys"
+        case .openRouter: "openrouter.ai/keys"
+        case .local: nil
+        }
+    }
+}
+
+/// The User's choices: in the app's defaults, except the API keys, which are in the Keychain.
 @MainActor final class Settings {
-    /// Open weights, and served without data retention by fast providers. Provisional until the evals pick one.
-    static let openRouterModel = "openai/gpt-oss-120b"
+    /// Open weights, and fast on both services. Provisional until the evals pick one.
+    static let hostedModel = "openai/gpt-oss-120b"
     static let defaultLocalModel = "qwen3.5:4b"
 
     private let defaults = UserDefaults.standard
     /// Read once: every read of the Keychain can ask the User.
-    private lazy var savedKey = Keychain.read()
+    private var savedKeys: [LLMService: String] = [:]
 
     var chord: KeyChord {
         get { defaults.string(forKey: "dictationKey").flatMap(KeyChord.init) ?? .shiftFn }
@@ -33,9 +55,9 @@ import Security
         set { defaults.set(newValue, forKey: "playsSounds") }
     }
 
-    var usesLocalLLM: Bool {
-        get { defaults.bool(forKey: "usesLocalLLM") }
-        set { defaults.set(newValue, forKey: "usesLocalLLM") }
+    var service: LLMService {
+        get { defaults.string(forKey: "llmService").flatMap(LLMService.init) ?? .groq }
+        set { defaults.set(newValue.rawValue, forKey: "llmService") }
     }
 
     var localAddress: String {
@@ -54,37 +76,50 @@ import Security
         set { defaults.set(newValue.map(\.path), forKey: "sharedFolders") }
     }
 
-    var hasAPIKey: Bool { savedKey?.isEmpty == false }
-
-    func setAPIKey(_ key: String) throws {
-        try Keychain.write(key)
-        savedKey = key
+    /// Empty when there is none.
+    func apiKey(for service: LLMService) -> String {
+        if let key = savedKeys[service] { return key }
+        let key = Keychain.read(service) ?? ""
+        savedKeys[service] = key
+        return key
     }
 
+    func setAPIKey(_ key: String, for service: LLMService) throws {
+        try Keychain.write(key, service)
+        savedKeys[service] = key
+    }
+
+    /// Whether the chosen service still needs a key.
+    var lacksAPIKey: Bool { service.keyPage != nil && apiKey(for: service).isEmpty }
+
     var llm: LLMConfig {
-        usesLocalLLM ? LLMConfig(server: .local(address: localAddress), model: localModel)
-            : LLMConfig(server: .openRouter(key: savedKey), model: Self.openRouterModel)
+        switch service {
+        case .groq: LLMConfig(server: .groq(key: apiKey(for: .groq)), model: Self.hostedModel)
+        case .openRouter: LLMConfig(server: .openRouter(key: apiKey(for: .openRouter)), model: Self.hostedModel)
+        case .local: LLMConfig(server: .local(address: localAddress), model: localModel)
+        }
     }
 }
 
 private enum Keychain {
-    private static var item: [CFString: Any] {
+    private static func item(_ service: LLMService) -> [CFString: Any] {
         [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: "io.github.marcostulioo.saywright",
-            kSecAttrAccount: "openrouter-api-key",
+            kSecAttrAccount: "\(service.rawValue.lowercased())-api-key",
         ]
     }
 
-    static func read() -> String? {
+    static func read(_ service: LLMService) -> String? {
         var result: CFTypeRef?
-        let query = item.merging([kSecReturnData: true]) { $1 }
+        let query = item(service).merging([kSecReturnData: true]) { $1 }
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
     /// An empty key removes it.
-    static func write(_ key: String) throws {
+    static func write(_ key: String, _ service: LLMService) throws {
+        let item = item(service)
         let value = [kSecValueData: Data(key.utf8)]
         // Changed in place, so that the old key is not lost if the new one is refused.
         var status = key.isEmpty ? SecItemDelete(item as CFDictionary) : SecItemUpdate(item as CFDictionary, value as CFDictionary)

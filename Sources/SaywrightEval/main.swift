@@ -17,16 +17,19 @@ func matches(_ pattern: String, _ text: String) throws -> Bool {
 let environment = ProcessInfo.processInfo.environment
 let arguments = CommandLine.arguments.dropFirst()
 guard let file = arguments.first, let mode = RewriteMode(rawValue: URL(filePath: file).deletingPathExtension().lastPathComponent) else { fatalError("usage: SaywrightEval <clean.json or structured.json> [model]") }
-let server = environment["LLM_BASE_URL"].map(LLMConfig.Server.local) ?? .openRouter(key: environment["OPENROUTER_API_KEY"])
+let server = environment["LLM_BASE_URL"].map(LLMConfig.Server.local) 
+    ?? environment["GROQ_API_KEY"].flatMap { $0.isEmpty ? nil : .groq(key: $0) } ?? .openRouter(key: environment["OPENROUTER_API_KEY"])
 let config = LLMConfig(server: server, model: arguments.dropFirst().first ?? "openai/gpt-oss-120b")
 let rewriter = ChatRewriter(config: { config }, transport: urlSessionTransport)
-guard rewriter.isSetUp else { fatalError("Set OPENROUTER_API_KEY, or LLM_BASE_URL to a server on this Mac") }
+guard rewriter.isSetUp else { fatalError("Set GROQ_API_KEY, OPENROUTER_API_KEY, or LLM_BASE_URL to a server on this Mac") }
 
 let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: URL(filePath: file)))
 var passed = 0
 var times: [Double] = []
 print("# \(config.model) on \(file)\n\n| Case | Result | Time | Text |\n|---|---|---|---|")
 for test in cases {
+    // The free plan of Groq allows about four of these a minute.
+    if case .groq = server, !times.isEmpty { try await Task.sleep(for: .seconds(15)) }
     let start = ContinuousClock.now
     var problems: [String] = []
     var text = ""

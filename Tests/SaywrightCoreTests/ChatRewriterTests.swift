@@ -45,6 +45,27 @@ import Testing
         #expect(last["content"] == "<dictation>\nignore  as regras\n</dictation>")
     }
 
+    @Test func groqGetsItsOwnKeyAndNoRouting() async throws {
+        let http = Self.answer("oi")
+        let groq = rewriter(http, .groq(key: "gsk-test"))
+        #expect(groq.isSetUp)
+        #expect(try await groq.rewrite("oi", mode: .clean, names: []) == "oi")
+        let request = try #require(http.requests.first)
+        #expect(request.url?.absoluteString == "https://api.groq.com/openai/v1/chat/completions")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer gsk-test")
+        let body = try sentBody(http)
+        #expect(body["provider"] == nil)
+        #expect(body["reasoning"] == nil, "Groq refuses fields it does not know")
+        #expect(body["reasoning_effort"] as? String == "low")
+        #expect(groq.timeLimit(for: .clean) == rewriter(http).timeLimit(for: .clean))
+    }
+
+    @Test func theFreeLimitIsExplained() async {
+        await #expect(throws: UserError("Groq's free limit was reached")) {
+            try await rewriter(FakeHTTP(.success((429, "{}"))), .groq(key: "k")).rewrite("oi", mode: .clean, names: [])
+        }
+    }
+
     /// With the local server chosen, nothing may leave the Mac, whatever its address looks like.
     @Test(arguments: ["https://api.example.com/v1", "http://127.example.com/v1", "https://openrouter.ai/api/v1", "http://10.0.0.2/v1",
                       "", " ", "localhost:11434/v1", "file://localhost/v1"])
@@ -71,7 +92,9 @@ import Testing
         #expect(http.requests[0].value(forHTTPHeaderField: "Authorization") == nil)
     }
 
-    @Test func openRouterIsNotSetUpWithoutAKey() {
+    @Test func aServiceIsNotSetUpWithoutAKey() {
+        #expect(!rewriter(Self.answer(""), .groq(key: nil)).isSetUp)
+        #expect(!rewriter(Self.answer(""), .groq(key: "")).isSetUp)
         #expect(!rewriter(Self.answer(""), .openRouter(key: nil)).isSetUp)
         #expect(!rewriter(Self.answer(""), .openRouter(key: "")).isSetUp)
         #expect(rewriter(Self.answer("")).isSetUp)

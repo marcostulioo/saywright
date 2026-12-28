@@ -24,6 +24,14 @@ import Testing
         engine.onIndicator = { [shown] in shown.all.append($0) }
     }
 
+    /// Enough for the LLM.
+    static let long = String(repeating: "cria um hook e testa ", count: 15) + "fim"
+
+    func sayALot() {
+        rewriter.isSetUp = true
+        transcriber.result = .success(Self.long)
+    }
+
     /// Holds the key for a second and lets go.
     func hold() {
         engine.handle(.down, at: 0)
@@ -242,7 +250,7 @@ import Testing
     }
 
     @Test func extraBlankLinesFromTheLLMAreRemovedToo() async {
-        rewriter.isSetUp = true
+        sayALot()
         rewriter.result = .success("um\n\n\n\ndois")
         hold()
         await engine.finishProcessing()
@@ -306,10 +314,10 @@ import Testing
     // MARK: Rewriting
 
     @Test func theRewrittenTextIsInserted() async {
-        rewriter.isSetUp = true
+        sayALot()
         hold()
         await engine.finishProcessing()
-        #expect(rewriter.received == ["cria um hook"])
+        #expect(rewriter.received == [Self.long])
         #expect(target.text == "Crie um hook.")
         #expect(shown.last == .inserted)
     }
@@ -322,37 +330,38 @@ import Testing
     }
 
     @Test func aFailedLLMInsertsTheOriginalTextAndSaysWhy() async {
-        rewriter.isSetUp = true
+        sayALot()
         rewriter.result = .failure(UserError("No network"))
         hold()
         await engine.finishProcessing()
-        #expect(target.text == "cria um hook")
+        #expect(target.text == Self.long)
         #expect(shown.last == .insertedOriginal("No network"))
     }
 
     @Test func anEmptyAnswerInsertsTheOriginalText() async {
-        rewriter.isSetUp = true
+        sayALot()
         rewriter.result = .success(" \n")
         hold()
         await engine.finishProcessing()
-        #expect(target.text == "cria um hook")
+        #expect(target.text == Self.long)
         #expect(shown.last == .insertedOriginal("The LLM gave no text"))
     }
 
     @Test func aSlowLLMIsGivenUpAfterItsTimeLimit() async {
-        rewriter.isSetUp = true
+        sayALot()
+        target.current = Focus(id: "notes", kind: .app)
         rewriter.delay = .seconds(10)
         hold()
         await clock.advance(by: .milliseconds(2900), sleepers: 2)
         #expect(target.parts.isEmpty)
         await clock.advance(by: .milliseconds(100), sleepers: 2)
         await engine.finishProcessing()
-        #expect(target.text == "cria um hook")
+        #expect(target.text == Self.long)
         #expect(shown.last == .insertedOriginal("The LLM took too long"))
     }
 
     @Test func escWhileRewritingInsertsNothing() async {
-        rewriter.isSetUp = true
+        sayALot()
         rewriter.delay = .seconds(1)
         hold()
         await clock.advance(by: .milliseconds(500), sleepers: 2)
@@ -366,10 +375,10 @@ import Testing
     // MARK: History
 
     @Test func bothTextsAreKept() async {
-        rewriter.isSetUp = true
+        sayALot()
         hold()
         await engine.finishProcessing()
-        #expect(history.entries.map(\.original) == ["cria um hook"])
+        #expect(history.entries.map(\.original) == [Self.long])
         #expect(history.entries.map(\.final) == ["Crie um hook."])
     }
 
@@ -410,7 +419,7 @@ import Testing
     @Test func theLLMGetsTheNamesTheUserMayHaveSaid() async {
         rewriter.isSetUp = true
         vocabulary.result = Vocabulary(repositoryNames: ["useAuthToken", "PaymentGateway"], mayShareRepositoryNames: true)
-        transcriber.result = .success("corrige o use auth token")
+        transcriber.result = .success("corrige o use auth token " + Self.long)
         hold()
         await engine.finishProcessing()
         #expect(rewriter.names == ["useAuthToken"])
@@ -434,10 +443,26 @@ import Testing
         await engine.finishProcessing()
     }
 
-    @Test func shortSpeechIsCleanedAndLongSpeechStructured() async {
-        await dictate(words: 60)
-        await dictate(words: 61)
-        #expect(rewriter.modes == [.clean, .structured])
+    @Test func shortSpeechGoesInAsItWasHeardAndLongSpeechIsStructured() async {
+        rewriter.isSetUp = true
+        rewriter.result = .success("Objetivo: um")
+        for length in [250, 251] {
+            transcriber.result = .success(String(repeating: "a", count: length))
+            hold()
+            await engine.finishProcessing()
+        }
+        #expect(rewriter.received.map(\.count) == [251])
+        #expect(rewriter.modes == [.structured])
+        #expect(history.entries.map(\.final) == ["Objetivo: um", String(repeating: "a", count: 250)])
+        #expect(shown.all.filter { $0 == .inserted }.count == 2)
+    }
+
+    /// The names of the project come into play only then, and a short text never leaves the Mac.
+    @Test func tabSendsShortSpeechToTheLLMToo() async {
+        await dictate(words: 5)
+        #expect(rewriter.received.isEmpty)
+        await dictate(words: 5, pressing: 1)
+        #expect(rewriter.modes == [.structured])
     }
 
     @Test func tabAsksForStructuredThenCleanThenAutomatic() async {
@@ -451,7 +476,7 @@ import Testing
         await dictate(words: 5, pressing: 1)
         #expect(shown.all.contains(.recording(locked: false, mode: .structured)))
         await dictate(words: 5)
-        #expect(rewriter.modes == [.structured, .clean])
+        #expect(rewriter.modes == [.structured])
     }
 
     @Test func theChosenModeSurvivesLocking() {
