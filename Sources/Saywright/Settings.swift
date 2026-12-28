@@ -35,7 +35,7 @@ enum LLMService: String, CaseIterable {
     private var savedKeys: [LLMService: String] = [:]
 
     var chord: KeyChord {
-        get { defaults.string(forKey: "dictationKey").flatMap(KeyChord.init) ?? .shiftFn }
+        get { defaults.string(forKey: "dictationKey").flatMap(KeyChord.init(rawValue:)) ?? .shiftFn }
         set { defaults.set(newValue.rawValue, forKey: "dictationKey") }
     }
 
@@ -141,11 +141,5 @@ extension SpokenLanguage {
 }
 
 extension KeyChord {
-    var title: String {
-        switch self {
-        case .shiftFn: "Shift + fn"
-        case .rightOption: "Right Option"
-        case .rightCommand: "Right Command"
-        }
-    }
+    @MainActor var title: String { (modifierNames + (key.map { [keyName($0, in: currentKeyboardLayout())] } ?? [])).joined(separator: " + ") }
 }

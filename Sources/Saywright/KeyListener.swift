@@ -68,6 +68,8 @@ import SaywrightCore
 
     /// Without this, a release lost while the tap was off would leave the microphone on.
     private func catchUp() {
-        filter.catchUp(flags: CGEventSource.flagsState(.combinedSessionState).rawValue, at: ProcessInfo.processInfo.systemUptime)
+        // The hardware's state, since the session never gets the key that is kept from the apps.
+        let isKeyDown = filter.chord.key.map { CGEventSource.keyState(.hidSystemState, key: CGKeyCode($0)) } ?? true
+        filter.catchUp(flags: CGEventSource.flagsState(.combinedSessionState).rawValue, isKeyDown: isKeyDown, at: ProcessInfo.processInfo.systemUptime)
     }
 }

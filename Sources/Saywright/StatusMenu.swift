@@ -89,12 +89,19 @@ import ServiceManagement
     // MARK: Settings
 
     private var keyItem: NSMenuItem {
-        submenu("Dictation Key", KeyChord.allCases.map { chord in
-            ActionItem(chord.title, isOn: chord == settings.chord) { [settings, keys] in
-                settings.chord = chord
-                keys.filter.chord = chord
-            }
-        })
+        let chosen = settings.chord
+        func use(_ chord: KeyChord) {
+            settings.chord = chord
+            keys.filter.chord = chord
+        }
+        let suggestions = KeyChord.suggestions.contains(chosen) ? KeyChord.suggestions : [chosen] + KeyChord.suggestions
+        var items: [NSMenuItem] = suggestions.map { chord in ActionItem(chord.title, isOn: chord == chosen) { use(chord) } }
+        let record = ActionItem("Record Shortcut…") { [keys] in
+            if let chord = ShortcutDialog(keys: keys.filter, current: chosen).run() { use(chord) }
+        }
+        record.isEnabled = keys.isRunning // it hears the keys in the same way
+        items += [.separator(), record]
+        return submenu("Dictation Key", items)
     }
 
     private var languageItem: NSMenuItem {

@@ -76,6 +76,16 @@ import Testing
         #expect(keyCode(typing: "v", in: try layout(name)) == code)
     }
 
+    @Test func keysHaveTheNamesOfTheLayout() throws {
+        #expect(keyName(9, in: try layout("US")) == "V")
+        #expect(keyName(47, in: try layout("Dvorak")) == "V")
+        #expect(keyName(49, in: try layout("US")) == "Space")
+        #expect(keyName(96, in: nil) == "F5")
+        #expect(keyName(127, in: try layout("US")) == "Key 127")
+        #expect(KeyChord.shiftFn.title == "Shift + fn")
+        #expect(KeyChord(flags: 0x80000, key: 49).title == "Option + Space")
+    }
+
     @Test func ourOwnKeyPressesAreMarked() throws {
         let events = try ClipboardPaste.commandV()
         #expect(events.map(\.type) == [.keyDown, .keyUp])

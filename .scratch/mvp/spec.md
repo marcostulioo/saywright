@@ -133,7 +133,7 @@ Short speech goes in as it was heard. Long speech becomes a structured prompt. N
 
 ### Key and states
 
-- Shift+fn by default. Right Option is the fallback if macOS reacts to fn on its own.
+- Shift+fn by default. The User can record any other: modifiers alone, modifiers with a key, or a function key. Shortcuts that apps or typing need, such as ⌘C, are refused.
 - An active event tap is needed, because Esc must be consumed. It requires the Accessibility permission.
 - Esc is consumed only while a Dictation is recording or processing.
 - State rules, from the hotkey prototype. The 0.3 s limit is a first guess:

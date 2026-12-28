@@ -55,4 +55,59 @@ import Testing
         filter.catchUp(flags: 0x100000, at: 2)
         #expect(events.all == [.down])
     }
+
+    // MARK: A chord with a key
+
+    let option: UInt64 = 0x80000
+    let space: Int64 = 49
+
+    /// The engine lets `down` pass, but a space typed into the prompt is never wanted.
+    @Test func theKeyOfTheChordNeverReachesTheApp() {
+        filter.chord = KeyChord(flags: option, key: space)
+        _ = filter.read(.modifiers(flags: option), at: 0)
+        #expect(filter.read(.key(code: space), at: 0))
+        #expect(filter.read(.key(code: space, isRepeat: true), at: 0.5))
+        _ = filter.read(.modifiers(flags: 0), at: 1)
+        #expect(events.all == [.down, .up])
+        #expect(filter.read(.key(code: space, isRepeat: true), at: 1.1), "the modifier came up first")
+        #expect(filter.read(.keyUp(code: space), at: 1.2))
+        #expect(!filter.read(.key(code: space), at: 2), "alone it is a space again")
+    }
+
+    @Test func aLostReleaseOfItsKeyIsNoticed() {
+        filter.chord = KeyChord(flags: 0, key: 96)
+        _ = filter.read(.key(code: 96), at: 0)
+        filter.catchUp(flags: 0, isKeyDown: true, at: 1)
+        #expect(events.all == [.down])
+        #expect(filter.read(.key(code: 96, isRepeat: true), at: 1.5))
+        filter.catchUp(flags: 0, isKeyDown: false, at: 2)
+        #expect(events.all == [.down, .up])
+    }
+
+    // MARK: Choosing another
+
+    @Test func whileRecordingAShortcutNothingIsDictatedOrTyped() {
+        var seen: [RawKey] = []
+        filter.onRecording = { seen.append($0) }
+        _ = filter.read(.modifiers(flags: shiftFn), at: 0)
+        #expect(filter.read(.key(code: 0), at: 0.1))
+        #expect(filter.read(.keyUp(code: 0), at: 0.2))
+        _ = filter.read(.modifiers(flags: 0), at: 0.3)
+        #expect(seen == [.modifiers(flags: shiftFn), .key(code: 0), .modifiers(flags: 0)])
+        #expect(events.all.isEmpty)
+
+        filter.onRecording = nil
+        _ = filter.read(.modifiers(flags: shiftFn), at: 1)
+        #expect(events.all == [.down])
+    }
+
+    @Test(arguments: [Int64(53), 36, 76]) func returnAndEscStillReachTheDialog(code: Int64) {
+        var seen: [RawKey] = []
+        filter.onRecording = { seen.append($0) }
+        #expect(!filter.read(.key(code: code), at: 0))
+        #expect(!filter.read(.keyUp(code: code), at: 0.1))
+        #expect(seen.isEmpty)
+        _ = filter.read(.modifiers(flags: option), at: 1)
+        #expect(filter.read(.key(code: code), at: 1), "with a modifier they are a shortcut like any other")
+    }
 }

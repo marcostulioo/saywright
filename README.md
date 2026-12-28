@@ -10,7 +10,7 @@ Good prompts are long, and typing them is slow. Raw speech is fast but makes a b
 
 ## What it does
 
-- **Hold Shift + fn to talk, release to insert.** Tap it to keep recording hands-free, and tap again to stop. The key can be changed.
+- **Hold Shift + fn to talk, release to insert.** Tap it to keep recording hands-free, and tap again to stop. To change it, press the shortcut you want under **Dictation Key › Record Shortcut** in the menu.
 - **Short speech goes in at once, long speech is organized.** Above 250 characters, about 45 words, an LLM cleans the text up, and in Claude Code or Codex organizes it by what it is: a task gets its goal, context, requirements and constraints; a problem gets its details, what was tried and what is suspected; questions, lists of requests and plain feedback have formats of their own. No detail may be lost. Shorter text needs no LLM and never leaves the Mac. Press Tab while recording to choose.
 - **It knows your project.** Branch, file and symbol names from the repository open in the focused Ghostty terminal are used to fix what was misheard. A personal dictionary covers the rest.
 - **Long prompts stay readable.** Claude Code collapses long pastes into `[Pasted text]`. Saywright sends one line at a time, so you can read and edit the prompt before sending it.
@@ -90,7 +90,7 @@ To have long dictations cleaned up and organized, choose a service under **Clean
 
 Without a key, Saywright inserts what it heard.
 
-If fn opens the emoji picker, set **System Settings › Keyboard › Press 🌐 key to** to **Do Nothing**, or choose another key in the menu.
+If fn opens the emoji picker, set **System Settings › Keyboard › Press 🌐 key to** to **Do Nothing**, or record another shortcut in the menu.
 
 ### Personal dictionary
 
