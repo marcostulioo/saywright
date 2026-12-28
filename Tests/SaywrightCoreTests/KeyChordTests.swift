@@ -110,7 +110,7 @@ struct KeyChordTests {
             #expect(chord.problem == nil, "\(chord)")
             #expect(KeyChord(rawValue: chord.rawValue) == chord)
         }
-        #expect(Set(KeyChord.suggestions).count == 3)
+        #expect(Set(KeyChord.suggestions).count == 4)
     }
 
     @Test(arguments: ["", "zz", "80000+", "80000+x", "80000+49+1", "shiftFn"]) func brokenSettingsAreRefused(value: String) {

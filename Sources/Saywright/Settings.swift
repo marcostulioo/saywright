@@ -32,9 +32,15 @@ enum LLMService: String, CaseIterable {
     /// Read once: every read of the Keychain can ask the User.
     private var savedKeys: [LLMService: String] = [:]
 
+    /// The key for plain speech.
     var chord: KeyChord {
         get { defaults.string(forKey: "dictationKey").flatMap(KeyChord.init(rawValue:)) ?? .shiftFn }
         set { defaults.set(newValue.rawValue, forKey: "dictationKey") }
+    }
+
+    var promptChord: KeyChord {
+        get { defaults.string(forKey: "promptKey").flatMap(KeyChord.init(rawValue:)) ?? (chord == .controlFn ? .shiftFn : .controlFn) }
+        set { defaults.set(newValue.rawValue, forKey: "promptKey") }
     }
 
     var language: SpokenLanguage {

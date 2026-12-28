@@ -4,12 +4,17 @@ import Foundation
 @MainActor public final class KeyFilter {
     /// Returns whether the key press must be kept from the focused app.
     public var onEvent: (KeyEvent, TimeInterval) -> Bool = { _, _ in false }
-    public var chord: KeyChord { didSet { detector = KeyChordDetector(chord: chord) } }
-    private var detector: KeyChordDetector
+    /// The key for plain speech.
+    public var chord: KeyChord { didSet { reset() } }
+    /// The key for prompts.
+    public var promptChord: KeyChord? { didSet { reset() } }
+    private var detectors: [KeyChordDetector] = []
+    /// The one of `detectors` whose key is held.
+    private var active: Int?
     /// While it is set, the User is choosing another shortcut, and no key does its usual job.
     public var onRecording: ((RawKey) -> Void)? {
         didSet {
-            detector = KeyChordDetector(chord: chord)
+            reset()
             areModifiersDown = false
         }
     }
@@ -18,9 +23,33 @@ import Foundation
     /// Only followed while recording a shortcut.
     private var areModifiersDown = false
 
-    public init(chord: KeyChord) {
+    public init(chord: KeyChord, promptChord: KeyChord? = nil) {
         self.chord = chord
-        detector = KeyChordDetector(chord: chord)
+        self.promptChord = promptChord
+        reset()
+    }
+
+    private func reset() {
+        detectors = [chord, promptChord].compactMap(\.self).map(KeyChordDetector.init)
+        active = nil
+    }
+
+    /// What `raw` means. Both keys hear everything, but only the one that is held speaks, or the first if none is.
+    private func events(for raw: RawKey) -> [KeyEvent] {
+        let heard = detectors.indices.map { detectors[$0].read(raw) }
+        var events: [KeyEvent] = []
+        if let held = active {
+            if let event = heard[held] { events.append(event) }
+            if heard[held] == .up { active = nil }
+        }
+        // Option may be on the way to Option + Space, which then takes over.
+        if let pressed = heard.indices.first(where: { $0 != active && heard[$0] == .down }) {
+            active = pressed
+            events.append(pressed == 0 ? .down : .promptDown)
+        } else if events.isEmpty, let event = heard.compactMap(\.self).first, event != .up {
+            events.append(event)
+        }
+        return events
     }
 
     public func read(_ raw: RawKey, at time: TimeInterval) -> Bool {
@@ -30,16 +59,17 @@ import Foundation
             // Holding a key is one press. What happened to its first event happens to the rest.
             return kept.contains(code)
         case .keyUp(let code):
-            if let event = detector.read(raw) { _ = onEvent(event, time) }
+            for event in events(for: raw) { _ = onEvent(event, time) }
             return kept.remove(code) != nil
         case .key(let code, isRepeat: false):
-            let event = detector.read(raw)
             // The Dictation key itself never reaches the app, even when there is nothing to start.
-            let isKept = event.map { onEvent($0, time) || $0 == .down } ?? false
+            var isKept = false
+            for event in events(for: raw) { isKept = onEvent(event, time) || [.down, .promptDown].contains(event) || isKept }
             if isKept { kept.insert(code) } else { kept.remove(code) }
             return isKept
         case .modifiers:
-            return detector.read(raw).map { onEvent($0, time) } ?? false
+            for event in events(for: raw) { _ = onEvent(event, time) }
+            return false
         }
     }
 
@@ -58,9 +88,15 @@ import Foundation
         return true
     }
 
-    /// Call after events may have been lost, with the modifiers that are down now and whether the chord's key is.
-    public func catchUp(flags: UInt64, isKeyDown: Bool = true, at time: TimeInterval) {
-        kept = isKeyDown ? kept.filter { $0 == chord.key } : []
-        if let event = detector.catchUp(flags: flags, isKeyDown: chord.key == nil || isKeyDown) { _ = onEvent(event, time) }
+    /// Call after events may have been lost, with the modifiers that are down now and a way to tell whether a key is.
+    public func catchUp(flags: UInt64, isKeyDown: (Int64) -> Bool = { _ in true }, at time: TimeInterval) {
+        let chords = [chord, promptChord].compactMap(\.self)
+        kept = kept.filter { code in chords.contains { $0.key == code } && isKeyDown(code) }
+        for index in detectors.indices {
+            let event = detectors[index].catchUp(flags: flags, isKeyDown: chords[index].key.map(isKeyDown) ?? true)
+            guard let event, index == active else { continue }
+            active = nil
+            _ = onEvent(event, time)
+        }
     }
 }

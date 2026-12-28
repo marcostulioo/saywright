@@ -2,17 +2,22 @@
 
 # Saywright
 
-**Push-to-talk dictation for AI coding CLIs on macOS.** Hold a key, speak Portuguese mixed with English technical terms, and a clean prompt appears in Claude Code or Codex, ready for you to press Enter.
+**Type with your voice in any app on macOS.** Hold a key, speak Portuguese mixed with English terms, and the text appears where your cursor is: an email, a chat, a document, a web page. A second key turns what you say into an organized prompt for Claude Code, Codex or any AI.
 
-Good prompts are long, and typing them is slow. Raw speech is fast but makes a bad prompt: it has fillers, corrections and no structure, and "useEffect" comes out as something else. Saywright transcribes on your Mac, rewrites with an open-weight LLM, spells the names of your project right, and types the result into the terminal where you started talking.
+Speaking is faster than typing, but raw speech reads badly: it has fillers, corrections and no structure, and "useEffect" comes out as something else. Saywright transcribes on your Mac, cleans up long texts with an open-weight LLM, and types the result where you started talking. For prompts it goes further: it sorts what you said and, in a terminal, spells the names of your project right.
 
 ![The voice indicator while recording, locked, in structured mode, processing, inserted and failed](docs/images/voice-indicator.png)
 
-> **Status:** early. The core is covered by tests, and the numbers below say what was measured. The LLM passes its 24 evals, about 0.5 s for a cleanup and 0.8 s to organize a long dictation. The choice of speech model with real voice recordings has not been made yet.
+> **Status:** early. The core is covered by tests, and the numbers below say what was measured. The LLM passes its 28 evals, about 0.5 s for a cleanup and 0.8 s to organize a long dictation. The choice of speech model with real voice recordings has not been made yet.
 
-## An example
+## Two keys
 
-Said in one breath, with three changes of mind:
+| Key | For | Short text | Long text, above 250 characters |
+|---|---|---|---|
+| **Shift + fn** | Plain speech, anywhere | As you said it | Without fillers and corrections, in paragraphs, in your own tone |
+| **Control + fn** | Prompts | As you said it | Organized by what it is: a task, a problem, a question, several requests |
+
+A prompt, said in one breath with three changes of mind:
 
 > cria uma rotina de backup do postgres pra rodar meia noite **aliás duas da manhã** porque meia noite tem o fechamento e guarda no s3 por quinze dias **quer dizer trinta dias** que é o que o jurídico pediu compacta com gzip **na verdade usa zstd** que é mais rápido e se falhar avisa no canal do slack infra alertas
 
@@ -30,20 +35,20 @@ Requisitos:
 
 ## What it does
 
-- **Hold Shift + fn to talk, release to insert.** Tap it to keep recording hands-free, and tap again to stop. To change it, press the shortcut you want under **Dictation Key › Record Shortcut** in the menu: modifiers alone, a combination such as Option + Space, or a function key.
-- **Short speech goes in at once, long speech is organized.** Above 250 characters, about 45 words, an LLM cleans the text up, and in Claude Code or Codex organizes it by what it is: a task gets its goal, context, requirements and constraints; a problem gets its details, what was tried and what is suspected; questions, lists of requests and plain feedback have formats of their own. No detail may be lost. Shorter text needs no LLM and never leaves the Mac. Press Tab while recording to choose.
+- **Hold to talk, release to insert.** Tap the key to keep recording hands-free, and tap again to stop. To change either key, press the shortcut you want under **Speech Key** or **Prompt Key › Record Shortcut** in the menu: modifiers alone, a combination such as Option + Space, or a function key.
+- **Short speech goes in at once, long speech gets help.** Above 250 characters, about 45 words, an LLM cleans it up or, with the prompt key, organizes it: a task gets its goal, context, requirements and constraints; a problem gets its details, what was tried and what is suspected; questions, lists of requests and plain feedback have formats of their own. No detail may be lost. Shorter text needs no LLM and never leaves the Mac, unless you press Tab.
 - **The text goes to where you started talking.** Another app may come to the front meanwhile: a Ghostty terminal gets the text behind it, and other apps are brought back first. If that fails, the text is left on the clipboard.
 - **It knows your project.** Branch, file and symbol names from the repository open in the focused Ghostty terminal are used to fix what was misheard. A personal dictionary covers the rest.
 - **Long prompts stay readable.** Claude Code collapses long pastes into `[Pasted text]`. Saywright sends one line at a time, so you can read and edit the prompt before sending it.
 - **It never presses Enter, and never loses what you said.** A terminal running anything else gets one line, because a line break can run a command there. If the LLM is slow or offline, the text goes in as it was heard. The last 7 days are under **History** in the menu, where a click copies a text.
 - **Audio never leaves the Mac** and is never written to disk.
 
-In Ghostty, Saywright knows which program and which project are in front of you. In other terminals and apps the text is pasted at once: no project names, and sections only if you press Tab.
+In Ghostty, Saywright knows which program and which project are in front of you. In other terminals and apps, browsers included, the text is pasted at once and without project names.
 
-| While holding the key | |
+| While holding either key | |
 |---|---|
 | Esc | Cancel. The terminal does not get the key press, so a running agent is not interrupted |
-| Tab | Structured, then clean, then automatic |
+| Tab | Use the LLM for a short text too: first as the other key would, then as this one, then back to normal |
 | V, in the first 2 seconds | Insert the last dictation again, or retry it if it could not be transcribed |
 | Any other key, in the first 2 seconds | Cancel: it was another shortcut. Later it is ignored, so a slipped finger loses nothing |
 
@@ -51,12 +56,12 @@ In Ghostty, Saywright knows which program and which project are in front of you.
 
 ```mermaid
 flowchart LR
-    K[Shift + fn] --> R[Record in memory]
+    K[Speech key or prompt key] --> R[Record in memory]
     K --> V[Read names from the repository]
     R --> S[whisper.cpp on this Mac]
     V -->|hints| S
     S --> D[Personal dictionary fixes]
-    D --> L[Open-weight LLM: clean or structured]
+    D --> L[Open-weight LLM, for long texts: clean up or organize]
     V -.->|only from folders you allowed| L
     L --> I[Insert where you started talking]
     D -.->|LLM failed| I
@@ -168,6 +173,7 @@ On an M5 with 16 GB, with other programs running:
 - **The LLM is not trusted.** An answer much longer or shorter than what was said is refused, and the original text goes in instead; when organizing, losing half of the words is already too much. This catches the usual failure of cleanup models, which is answering the dictated question. An answer that was cut off is refused too, or the last requirements would be lost without a sign.
 - **The larger model was worse.** gpt-oss-120b passed 14 of the first 22 evals. It writes well, so it completes, summarizes and deduces: "ten, no wait, thirty seconds" became "10 seconds (not 30)". Qwen 3.8 27B keeps to what was said and passes 24 of 24. It is a preview on Groq, so it may go away; the text then goes in as it was heard, which is better than one with its meaning inverted.
 - **What code can ensure is not left to the prompt.** Asking for English titles failed twice, and a small dictionary solved it.
+- **Two keys instead of a guess.** One key used to look at the app in front to decide between cleaning up and organizing. That was wrong for a prompt in a web page and for a plain remark to an agent. You know which one it is before you speak.
 - **Names are matched by sound.** A repository has thousands of names, so only the few that sound like something in the dictation are offered to the LLM. That also keeps the rest private.
 - **"Offline" has to be a type, not a check.** An early version sent text to OpenRouter when the local server's address was empty. Now the settings hold one server or the other, and a local one has no way to become remote.
 - **The speech server is tied to the app by a pipe.** The kernel closes it when the app ends, even in a crash, so 730 MB are not left in memory.

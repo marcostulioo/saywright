@@ -33,8 +33,8 @@ import Testing
     }
 
     /// Holds the key for a second and lets go.
-    func hold() {
-        engine.handle(.down, at: 0)
+    func hold(_ key: KeyEvent = .down) {
+        engine.handle(key, at: 0)
         engine.handle(.up, at: 1)
     }
 
@@ -233,12 +233,6 @@ import Testing
         #expect(target.parts.map(\.focus) == ["t1"])
         #expect(shown.last == .inserted)
         #expect(target.copied.isEmpty)
-    }
-
-    @Test func theFormatIsForWhereItStartedToo() async {
-        sayALot()
-        await speakWhileAnotherAppAppears()
-        #expect(rewriter.modes == [.structured])
     }
 
     /// Claude Code may have been closed meanwhile, and in a shell a line break is an Enter.
@@ -494,27 +488,54 @@ import Testing
 
     // MARK: Modes
 
-    func dictate(words: Int, pressing tabs: Int = 0) async {
+    func dictate(words: Int, with key: KeyEvent = .down, pressing tabs: Int = 0) async {
         rewriter.isSetUp = true
         transcriber.result = .success(Array(repeating: "palavra", count: words).joined(separator: " "))
-        engine.handle(.down, at: 0)
+        engine.handle(key, at: 0)
         for _ in 0..<tabs { #expect(engine.handle(.switchMode, at: 0.5)) }
         engine.handle(.up, at: 1)
         await engine.finishProcessing()
     }
 
-    @Test func shortSpeechGoesInAsItWasHeardAndLongSpeechIsStructured() async {
+    @Test(arguments: [(KeyEvent.down, RewriteMode.clean), (.promptDown, .structured)])
+    func shortSpeechGoesInAsItWasHeardAndLongSpeechIsRewritten(key: KeyEvent, mode: RewriteMode) async {
         rewriter.isSetUp = true
         rewriter.result = .success("Objetivo: um")
         for length in [250, 251] {
             transcriber.result = .success(String(repeating: "a", count: length))
-            hold()
+            hold(key)
             await engine.finishProcessing()
         }
         #expect(rewriter.received.map(\.count) == [251])
-        #expect(rewriter.modes == [.structured])
+        #expect(rewriter.modes == [mode])
         #expect(history.entries.map(\.final) == ["Objetivo: um", String(repeating: "a", count: 250)])
         #expect(shown.all.filter { $0 == .inserted }.count == 2)
+    }
+
+    /// The User says what it is with the key, so the app in front does not matter: a prompt may go to a web page.
+    @Test(arguments: [Focus.Kind.app, .terminal, .agent]) func theKeyDecidesAndNotTheApp(kind: Focus.Kind) async {
+        target.current = Focus(id: "x", kind: kind)
+        await dictate(words: 100)
+        await dictate(words: 100, with: .promptDown)
+        #expect(rewriter.modes == [.clean, .structured])
+    }
+
+    @Test func thePromptKeyIsShown() async {
+        await dictate(words: 5, with: .promptDown)
+        #expect(shown.all.first == .recording(locked: false, mode: .structured))
+        await dictate(words: 5)
+        #expect(shown.all.suffix(3).first == .recording(locked: false), "it lasts one Dictation")
+    }
+
+    @Test(arguments: [KeyEvent.down, .promptDown]) func eitherKeyEndsALockedRecording(key: KeyEvent) async {
+        sayALot()
+        engine.handle(.promptDown, at: 0)
+        engine.handle(.up, at: 0.1)
+        #expect(shown.last == .recording(locked: true, mode: .structured))
+        engine.handle(key, at: 30)
+        engine.handle(.up, at: 30.1)
+        await engine.finishProcessing()
+        #expect(rewriter.modes == [.structured], "it is still the prompt that was started")
     }
 
     /// The names of the project come into play only then, and a short text never leaves the Mac.
@@ -525,11 +546,14 @@ import Testing
         #expect(rewriter.modes == [.structured])
     }
 
-    @Test func tabAsksForStructuredThenCleanThenAutomatic() async {
-        await dictate(words: 5, pressing: 1)
-        await dictate(words: 100, pressing: 2)
-        await dictate(words: 100, pressing: 3)
-        #expect(rewriter.modes == [.structured, .clean, .structured])
+    /// The first press asks for what the key would not do.
+    @Test(arguments: [(KeyEvent.down, [RewriteMode.structured, .clean, .clean]), (.promptDown, [.clean, .structured, .structured])])
+    func tabAsksForTheOtherModeThenForItsOwnThenForNone(key: KeyEvent, modes: [RewriteMode]) async {
+        await dictate(words: 5, with: key, pressing: 1)
+        await dictate(words: 5, with: key, pressing: 2)
+        await dictate(words: 5, with: key, pressing: 3)
+        await dictate(words: 100, with: key, pressing: 3)
+        #expect(rewriter.modes == modes)
     }
 
     @Test func theChosenModeIsShownAndLastsOneDictation() async {
@@ -565,13 +589,6 @@ import Testing
         await clock.advance(by: .seconds(5), sleepers: 2)
         await engine.finishProcessing()
         #expect(shown.last == .inserted)
-    }
-
-    @Test(arguments: [Focus.Kind.app, .terminal]) func onlyCodingAgentsGetSectionsUnasked(kind: Focus.Kind) async {
-        target.current = Focus(id: "mail", kind: kind)
-        await dictate(words: 100)
-        await dictate(words: 100, pressing: 1)
-        #expect(rewriter.modes == [.clean, .structured])
     }
 
     // MARK: Inserting again

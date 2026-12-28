@@ -127,10 +127,18 @@ public struct LLMConfig: Equatable, Sendable {
         let model: String
         let messages: [Message]
         let temperature = 0
+        let max_tokens: Int
         let provider: Provider?
         let reasoning: Reasoning?
         /// The same for the other servers. Models such as Qwen think by default, which would use up the time limit.
         let reasoning_effort: String?
+    }
+
+    /// In tokens. Portuguese has about three characters in each, and an answer is at most a little longer than what was said.
+    /// Without a limit Groq guesses one, and refuses what may not fit in the 1,000 output tokens a minute of its free plan.
+    private static func longestAnswer(to original: String, _ config: LLMConfig) -> Int {
+        let tokens = original.count / 2 + 100
+        return config.isGroq ? min(tokens, 1000) : tokens
     }
 
     private static func request(for original: String, mode: RewriteMode, names: [String], _ config: LLMConfig) throws -> URLRequest {
@@ -152,7 +160,7 @@ public struct LLMConfig: Equatable, Sendable {
         case .groq(let key): request.setValue("Bearer \(key ?? "")", forHTTPHeaderField: "Authorization")
         case .local: break
         }
-        request.httpBody = try JSONEncoder().encode(Body(model: config.model, messages: messages,
+        request.httpBody = try JSONEncoder().encode(Body(model: config.model, messages: messages, max_tokens: longestAnswer(to: original, config),
                                                          provider: isOpenRouter ? .init() : nil,
                                                          reasoning: isOpenRouter ? .init() : nil,
                                                          reasoning_effort: isOpenRouter ? nil : "none"))

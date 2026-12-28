@@ -6,9 +6,9 @@ import Foundation
     static let tapLimit: TimeInterval = 0.3
     /// A shortcut with the Dictation key in it is pressed at once. After this long it is a finger that slipped.
     static let shortcutLimit: TimeInterval = 2
-    /// Text up to this long, about 45 words, goes in as it was heard unless the User chooses a mode: there is little
+    /// Text up to this long, about 45 words, goes in as it was heard unless the User presses Tab: there is little
     /// to organize in it, and it gets there sooner and without leaving the Mac.
-    static let longestWithoutLLM = 250
+    nonisolated static let longestWithoutLLM = 250
     /// How long to wait for the project's names after the User has stopped speaking.
     static let vocabularyLimit: Duration = .milliseconds(300)
 
@@ -19,6 +19,27 @@ import Foundation
         /// The key went down again on a locked recording, which ends when it comes up with no other key in between.
         case unlocking
         case processing
+    }
+
+    private struct Request {
+        /// What the key is for. Only long text needs it.
+        let ifLong: RewriteMode
+        /// What the User asked for with Tab, whatever the length.
+        var chosen: RewriteMode?
+
+        /// Tab asks for the other mode first, then for the key's own, then for none again.
+        mutating func switchMode() {
+            chosen = switch chosen {
+            case nil: ifLong == .clean ? .structured : .clean
+            case ifLong: nil
+            default: ifLong
+            }
+        }
+
+        /// Nil when the text goes in as it was heard.
+        func mode(for text: String) -> RewriteMode? { chosen ?? (text.count > longestWithoutLLM ? ifLong : nil) }
+
+        var shown: RewriteMode? { chosen ?? (ifLong == .structured ? .structured : nil) }
     }
 
     public var onIndicator: (Indicator) -> Void = { _ in }
@@ -33,11 +54,11 @@ import Foundation
     private var state = State.idle
     /// Until then the User is not told to speak.
     private var isMicrophoneOpen = false
-    /// The mode the User asked for in this Dictation; nil when the length and the app decide.
-    private var chosenMode: RewriteMode?
+    /// How this Dictation is rewritten.
+    private var request = Request(ifLong: .clean)
     private var processing: Task<Void, Never>?
     /// The last recording if it could not be transcribed, so that what was said is not lost.
-    private var unheard: (recording: Recording, mode: RewriteMode?)?
+    private var unheard: (recording: Recording, request: Request)?
     /// Where the User was when the key went down. Another app may come to the front while they speak.
     private var origin: Task<Focus?, Never>?
     /// Read while the User speaks, so it adds no wait.
@@ -58,8 +79,10 @@ import Foundation
     @discardableResult public func handle(_ event: KeyEvent, at time: TimeInterval) -> Bool {
         switch (event, state) {
         case (.down, .idle):
-            start(at: time)
-        case (.down, .locked):
+            start(Request(ifLong: .clean), at: time)
+        case (.promptDown, .idle):
+            start(Request(ifLong: .structured), at: time)
+        case (.down, .locked), (.promptDown, .locked):
             state = .unlocking
         case (.up, .holding(let since)):
             if time - since < Self.tapLimit {
@@ -82,11 +105,7 @@ import Foundation
             }
             return true
         case (.switchMode, .holding), (.switchMode, .locked), (.switchMode, .unlocking):
-            chosenMode = switch chosenMode {
-            case nil: .structured
-            case .structured: .clean
-            case .clean: nil
-            }
+            request.switchMode()
             showRecording()
             return true
         case (.escape, .idle):
@@ -114,8 +133,8 @@ import Foundation
         await processing?.value
     }
 
-    private func start(at time: TimeInterval) {
-        chosenMode = nil
+    private func start(_ request: Request, at time: TimeInterval) {
+        self.request = request
         transcriber.prepare()
         state = .holding(since: time)
         let origin = Task { try? target.focus() }
@@ -137,7 +156,7 @@ import Foundation
     private func showRecording() {
         guard isMicrophoneOpen else { return }
         let isHeld = if case .holding = state { true } else { false }
-        onIndicator(.recording(locked: !isHeld, mode: chosenMode))
+        onIndicator(.recording(locked: !isHeld, mode: request.shown))
     }
 
     private func cancel() {
@@ -149,7 +168,7 @@ import Foundation
 
     private func insertLast() {
         run { [history, unheard] in
-            if let unheard { return try await self.insertText(of: unheard.recording, mode: unheard.mode) }
+            if let unheard { return try await self.insertText(of: unheard.recording, request: unheard.request) }
             guard let last = history.entries.first else { throw UserError("Nothing dictated yet") }
             try await self.deliver(last.final)
             return .inserted
@@ -157,7 +176,7 @@ import Foundation
     }
 
     private func process() {
-        run { [chosenMode, recorder] in try await self.insertText(of: try await recorder.stop(), mode: chosenMode) }
+        run { [request, recorder] in try await self.insertText(of: try await recorder.stop(), request: request) }
     }
 
     /// Does the work of a Dictation after the recording, and shows how it ended.
@@ -178,14 +197,14 @@ import Foundation
         }
     }
 
-    private func insertText(of recording: Recording, mode chosenMode: RewriteMode?) async throws -> Indicator {
+    private func insertText(of recording: Recording, request: Request) async throws -> Indicator {
         let vocabulary = await vocabularyInTime()
         unheard = nil
         let heard: String
         do {
             heard = try await transcriber.transcribe(recording, hints: vocabulary.hints)
         } catch {
-            if !Task.isCancelled { unheard = (recording, chosenMode) }
+            if !Task.isCancelled { unheard = (recording, request) }
             throw error
         }
         let original = vocabulary.corrected(heard).tidied
@@ -194,7 +213,7 @@ import Foundation
 
         var text = original
         var outcome = Indicator.inserted
-        if rewriter.isSetUp, let mode = await mode(for: original, chosen: chosenMode) {
+        if rewriter.isSetUp, let mode = request.mode(for: original) {
             do { text = try await rewrite(original, mode: mode, names: vocabulary.shareableNames(for: original)) } catch { outcome = .insertedOriginal(error.localizedDescription) }
             try Task.checkCancellation()
         }
@@ -212,14 +231,6 @@ import Foundation
         }
         defer { timer.cancel() }
         return await vocabulary.value
-    }
-
-    /// The sections are made for coding agents; an email, a chat message or a shell command only needs cleaning.
-    /// Nil when the text goes in as it was heard.
-    private func mode(for text: String, chosen: RewriteMode?) async -> RewriteMode? {
-        if let chosen { return chosen }
-        guard text.count > Self.longestWithoutLLM else { return nil }
-        return (try? await destination())?.kind == .agent ? .structured : .clean
     }
 
     private func rewrite(_ original: String, mode: RewriteMode, names: [String]) async throws -> String {

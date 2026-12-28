@@ -111,6 +111,13 @@ import Testing
         #expect(remote.timeLimit(for: .structured) > remote.timeLimit(for: .clean))
     }
 
+    /// An email or a chat message is not a prompt, and its speaker may not be talking about code.
+    @Test func onlyStructuringIsForCodingAgents() {
+        #expect(!RewritePrompt.instructions(for: .clean).contains("coding agent"))
+        #expect(RewritePrompt.instructions(for: .clean).contains("email"))
+        #expect(RewritePrompt.instructions(for: .structured).contains("coding agent"))
+    }
+
     @Test func structuringHasAFormatForEachKindOfMessage() async throws {
         let http = Self.answer("Objetivo: oi")
         _ = try await rewriter(http).rewrite("oi", mode: .structured, names: [])
@@ -168,6 +175,14 @@ import Testing
 
     @Test func aServerThatDoesNotSayWhyItStoppedIsTrusted() async throws {
         #expect(try await rewriter(Self.answer("Roda os testes.", finish: nil)).rewrite("roda os testes", mode: .clean, names: []) == "Roda os testes.")
+    }
+
+    /// Without it Groq guesses how much will come, and refuses what may not fit in the 1,000 output tokens a minute of its free plan.
+    @Test(arguments: [(LLMConfig.Server.groq(key: "k"), 600, 400), (.groq(key: "k"), 6000, 1000), (.openRouter(key: "k"), 6000, 3100)])
+    func theAnswerHasALimitThatFollowsTheDictation(server: LLMConfig.Server, length: Int, limit: Int) async throws {
+        let http = Self.answer("")
+        _ = try await rewriter(http, server).rewrite(String(repeating: "a", count: length), mode: .clean, names: [])
+        #expect(try sentBody(http)["max_tokens"] as? Int == limit)
     }
 
     /// Thinking would use up the time limit, and the evals pass without it.

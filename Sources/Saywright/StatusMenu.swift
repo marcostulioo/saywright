@@ -36,7 +36,7 @@ import ServiceManagement
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.items = status + [.separator(), historyItem, .separator(), keyItem, languageItem, microphoneItem, llmItem, vocabularyItem, .separator(), soundsItem, loginItem, .separator()]
+        menu.items = status + [.separator(), historyItem, .separator(), speechKeyItem, promptKeyItem, languageItem, microphoneItem, llmItem, vocabularyItem, .separator(), soundsItem, loginItem, .separator()]
         menu.addItem(NSMenuItem(title: "Quit Saywright", action: #selector(NSApplication.terminate), keyEquivalent: "q"))
     }
 
@@ -51,8 +51,8 @@ import ServiceManagement
             problems.append(ActionItem("Allow the Microphone, to hear you…") { Self.openPrivacySettings("Privacy_Microphone") })
         }
         if !problems.isEmpty { return problems }
-        var items = [info("Hold \(settings.chord.title) to dictate"), info("Tap it to lock, Esc to cancel"),
-                     info("Tab while recording: structured or clean"),
+        var items = [info("Hold \(settings.chord.title) to type by voice"), info("Hold \(settings.promptChord.title) to dictate a prompt"),
+                     info("Tap to lock, Esc to cancel"), info("Tab while recording: change the mode"),
                      info("V while holding: insert the last one again")]
         if settings.lacksAPIKey {
             items.append(ActionItem("Add an API key to organize long dictations…") { [weak self] in self?.askForAPIKey() })
@@ -96,20 +96,29 @@ import ServiceManagement
 
     // MARK: Settings
 
-    private var keyItem: NSMenuItem {
-        let chosen = settings.chord
-        func use(_ chord: KeyChord) {
-            settings.chord = chord
-            keys.filter.chord = chord
+    private var speechKeyItem: NSMenuItem {
+        keyItem("Speech Key", chosen: settings.chord, other: settings.promptChord) { [settings, keys] in
+            settings.chord = $0
+            keys.filter.chord = $0
         }
-        let suggestions = KeyChord.suggestions.contains(chosen) ? KeyChord.suggestions : [chosen] + KeyChord.suggestions
+    }
+
+    private var promptKeyItem: NSMenuItem {
+        keyItem("Prompt Key", chosen: settings.promptChord, other: settings.chord) { [settings, keys] in
+            settings.promptChord = $0
+            keys.filter.promptChord = $0
+        }
+    }
+
+    private func keyItem(_ title: String, chosen: KeyChord, other: KeyChord, use: @escaping (KeyChord) -> Void) -> NSMenuItem {
+        let suggestions = (KeyChord.suggestions.contains(chosen) ? [] : [chosen]) + KeyChord.suggestions.filter { $0 != other }
         var items: [NSMenuItem] = suggestions.map { chord in ActionItem(chord.title, isOn: chord == chosen) { use(chord) } }
         let record = ActionItem("Record Shortcut…") { [keys] in
-            if let chord = ShortcutDialog(keys: keys.filter, current: chosen).run() { use(chord) }
+            if let chord = ShortcutDialog(keys: keys.filter, current: chosen, taken: other).run() { use(chord) }
         }
         record.isEnabled = keys.isRunning // it hears the keys in the same way
         items += [.separator(), record]
-        return submenu("Dictation Key", items)
+        return submenu(title, items)
     }
 
     private var languageItem: NSMenuItem {

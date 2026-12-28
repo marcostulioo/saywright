@@ -2,8 +2,9 @@ import Foundation
 
 /// What the User did with the keyboard, as far as a Dictation is concerned.
 public enum KeyEvent: Equatable, Sendable {
-    case down, up, escape
-    /// Tab: the User wants another way of rewriting.
+    /// The key for plain speech went down, or the one for prompts. `up` is for either.
+    case down, promptDown, up, escape
+    /// Tab: the User wants another way of rewriting, even for a short text.
     case switchMode
     /// V while the key is held: insert the last Dictation again.
     case insertLast
@@ -95,7 +96,7 @@ public struct Focus: Equatable, Sendable {
 /// What the voice indicator shows.
 public enum Indicator: Equatable, Sendable {
     case hidden
-    /// `mode` is the one the User asked for; nil when the length and the app decide.
+    /// `mode` is nil for plain speech, which is only cleaned up when it is long.
     case recording(locked: Bool, mode: RewriteMode? = nil)
     case processing
     case inserted

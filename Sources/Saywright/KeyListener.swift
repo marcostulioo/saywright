@@ -11,7 +11,7 @@ import SaywrightCore
     var onLost: () -> Void = {}
     private var tap: CFMachPort?
 
-    init(chord: KeyChord) { filter = KeyFilter(chord: chord) }
+    init(chord: KeyChord, promptChord: KeyChord) { filter = KeyFilter(chord: chord, promptChord: promptChord) }
 
     /// The permission can be taken away at any time, which leaves a tap that hears nothing.
     var isRunning: Bool { tap.map { CGEvent.tapIsEnabled(tap: $0) } == true && AXIsProcessTrusted() }
@@ -69,7 +69,7 @@ import SaywrightCore
     /// Without this, a release lost while the tap was off would leave the microphone on.
     private func catchUp() {
         // The hardware's state, since the session never gets the key that is kept from the apps.
-        let isKeyDown = filter.chord.key.map { CGEventSource.keyState(.hidSystemState, key: CGKeyCode($0)) } ?? true
-        filter.catchUp(flags: CGEventSource.flagsState(.combinedSessionState).rawValue, isKeyDown: isKeyDown, at: ProcessInfo.processInfo.systemUptime)
+        filter.catchUp(flags: CGEventSource.flagsState(.combinedSessionState).rawValue,
+                       isKeyDown: { CGEventSource.keyState(.hidSystemState, key: CGKeyCode($0)) }, at: ProcessInfo.processInfo.systemUptime)
     }
 }

@@ -14,9 +14,10 @@ public struct KeyChord: Hashable, Sendable {
     }
 
     public static let shiftFn = KeyChord(flags: ModifierFlag.shift | ModifierFlag.fn)
+    public static let controlFn = KeyChord(flags: ModifierFlag.control | ModifierFlag.fn)
     public static let rightOption = KeyChord(flags: ModifierFlag.option | ModifierFlag.rightOption)
     public static let rightCommand = KeyChord(flags: ModifierFlag.command | ModifierFlag.rightCommand)
-    public static let suggestions = [shiftFn, rightOption, rightCommand]
+    public static let suggestions = [shiftFn, controlFn, rightOption, rightCommand]
 
     /// Why it cannot be used, in words for the User. Nil when it can.
     public var problem: String? {

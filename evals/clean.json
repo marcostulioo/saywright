@@ -137,5 +137,91 @@
       "main"
     ],
     "mustNot": []
+  },
+  {
+    "name": "email",
+    "said": "oi juliana tudo bem então é sobre a reunião de quinta eu não vou conseguir ir porque tenho consulta médica às três da tarde a gente pode passar pra sexta no mesmo horário ou se for ruim pra você pode ser segunda de manhã outra coisa você consegue me mandar a planilha de custos antes porque eu queria chegar com ela lida obrigado abraço rafael",
+    "must": [
+      "^Oi,? Juliana",
+      "quinta",
+      "consulta médica",
+      "(três|3|15)",
+      "sexta",
+      "segunda",
+      "planilha de custos",
+      "\n\n",
+      "[Oo]brigado",
+      "Rafael"
+    ],
+    "mustNot": [
+      "Assunto",
+      "Prezad",
+      "Atenciosamente",
+      "Objetivo",
+      "\\*\\*"
+    ]
+  },
+  {
+    "name": "chat-message",
+    "said": "mano cê viu o jogo ontem foi muito bom né a gente tinha que marcar de ver o próximo juntos lá em casa eu compro a carne e você leva a bebida aí chama o pedro também mas fala pra ele não levar o cachorro dessa vez porque da última vez ele comeu meu chinelo haha é no domingo às quatro",
+    "must": [
+      "jogo",
+      "lá em casa",
+      "carne",
+      "bebida",
+      "Pedro",
+      "cachorro",
+      "chinelo",
+      "domingo",
+      "(quatro|4|16)"
+    ],
+    "mustNot": [
+      "Objetivo",
+      "Prezad",
+      "\\*\\*",
+      "churrasco"
+    ]
+  },
+  {
+    "name": "list-in-a-document",
+    "said": "pra viagem a gente precisa levar primeiro os documentos que são passaporte e o seguro depois as roupas de frio porque lá tá fazendo dois graus e por último o adaptador de tomada ah e não pode esquecer o remédio da minha mãe que ela toma de manhã e de noite isso é o mais importante de tudo",
+    "must": [
+      "passaporte",
+      "seguro",
+      "frio",
+      "(dois|2) ?(graus|°)",
+      "adaptador",
+      "remédio",
+      "mãe",
+      "manhã",
+      "noite",
+      "mais importante"
+    ],
+    "mustNot": [
+      "Objetivo",
+      "Requisitos",
+      "\\*\\*",
+      "carregador"
+    ]
+  },
+  {
+    "name": "question-in-a-chat",
+    "said": "bom dia pessoal alguém sabe me dizer se o prazo pra entregar a declaração do imposto de renda mudou esse ano porque eu vi uma notícia dizendo que sim mas o meu contador falou que não e aí eu fiquei na dúvida se alguém já entregou me conta como foi por favor",
+    "must": [
+      "^Bom dia",
+      "prazo",
+      "imposto de renda",
+      "\\?",
+      "notícia",
+      "contador",
+      "dúvida",
+      "por favor"
+    ],
+    "mustNot": [
+      "31 de maio",
+      "30 de abril",
+      "Receita",
+      "\\*\\*"
+    ]
   }
 ]

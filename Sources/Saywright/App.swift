@@ -22,7 +22,7 @@ import SaywrightCore
     private let server = WhisperServerProcess()
     private let indicator = VoiceIndicator()
     private let sounds = Sounds()
-    private lazy var keys = KeyListener(chord: settings.chord)
+    private lazy var keys = KeyListener(chord: settings.chord, promptChord: settings.promptChord)
     private lazy var engine = DictationEngine(
         recorder: microphone,
         transcriber: WhisperTranscriber(server: server, language: { [settings] in settings.language }, transport: urlSessionTransport),

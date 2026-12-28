@@ -77,10 +77,10 @@ import Testing
     @Test func aLostReleaseOfItsKeyIsNoticed() {
         filter.chord = KeyChord(flags: 0, key: 96)
         _ = filter.read(.key(code: 96), at: 0)
-        filter.catchUp(flags: 0, isKeyDown: true, at: 1)
+        filter.catchUp(flags: 0, isKeyDown: { _ in true }, at: 1)
         #expect(events.all == [.down])
         #expect(filter.read(.key(code: 96, isRepeat: true), at: 1.5))
-        filter.catchUp(flags: 0, isKeyDown: false, at: 2)
+        filter.catchUp(flags: 0, isKeyDown: { _ in false }, at: 2)
         #expect(events.all == [.down, .up])
     }
 
@@ -109,5 +109,52 @@ import Testing
         #expect(seen.isEmpty)
         _ = filter.read(.modifiers(flags: option), at: 1)
         #expect(filter.read(.key(code: code), at: 1), "with a modifier they are a shortcut like any other")
+    }
+
+    // MARK: Two keys
+
+    let controlFn: UInt64 = 0x840000
+    let fn: UInt64 = 0x800000
+
+    @Test func eachKeySaysWhichItIs() {
+        filter.promptChord = .controlFn
+        for (time, flags) in [shiftFn, 0, fn, controlFn, fn, 0].enumerated() { _ = filter.read(.modifiers(flags: flags), at: Double(time)) }
+        #expect(events.all == [.down, .up, .promptDown, .up])
+    }
+
+    @Test func whatIsPressedWithEitherKeyHeldIsReportedOnce() {
+        filter.promptChord = .controlFn
+        for flags in [shiftFn, controlFn] {
+            events.all = []
+            _ = filter.read(.modifiers(flags: flags), at: 0)
+            for code in [48, 9, 0] as [Int64] { _ = filter.read(.key(code: code), at: 0.1) }
+            _ = filter.read(.modifiers(flags: 0), at: 1)
+            #expect(events.all.dropFirst() == [.switchMode, .insertLast, .otherKey, .up])
+        }
+    }
+
+    @Test func withNoneHeldEscAndTabAreReportedOnce() {
+        filter.promptChord = .controlFn
+        #expect(filter.read(.key(code: escape), at: 0))
+        _ = filter.read(.key(code: 48), at: 1)
+        #expect(events.all == [.escape, .switchMode])
+    }
+
+    /// Option for speech and Option + Space for prompts: the first is on the way to the second.
+    @Test func aKeyInsideTheOtherGivesWayToIt() {
+        filter.chord = KeyChord(flags: option | 0x20)
+        filter.promptChord = KeyChord(flags: option, key: space)
+        _ = filter.read(.modifiers(flags: option | 0x20), at: 0)
+        #expect(filter.read(.key(code: space), at: 0.2))
+        #expect(filter.read(.keyUp(code: space), at: 3))
+        _ = filter.read(.modifiers(flags: 0), at: 3.1)
+        #expect(events.all == [.down, .otherKey, .promptDown, .up])
+    }
+
+    @Test func aLostReleaseOfTheSecondKeyIsNoticed() {
+        filter.promptChord = .controlFn
+        _ = filter.read(.modifiers(flags: controlFn), at: 0)
+        filter.catchUp(flags: 0, at: 2)
+        #expect(events.all == [.promptDown, .up])
     }
 }

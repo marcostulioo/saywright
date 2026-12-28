@@ -4,13 +4,16 @@ import SaywrightCore
 /// Asks the User to press the shortcut they want.
 @MainActor final class ShortcutDialog {
     private let keys: KeyFilter
+    private let taken: KeyChord
     private let alert = NSAlert()
     private let shortcut: NSTextField
     private let problem = NSTextField(labelWithString: " ")
     private var recorder = KeyChordRecorder()
 
-    init(keys: KeyFilter, current: KeyChord) {
+    /// `taken` is the User's other shortcut.
+    init(keys: KeyFilter, current: KeyChord, taken: KeyChord) {
         self.keys = keys
+        self.taken = taken
         shortcut = NSTextField(labelWithString: current.title)
         shortcut.font = .systemFont(ofSize: 22, weight: .medium)
         shortcut.textColor = .tertiaryLabelColor
@@ -33,16 +36,18 @@ import SaywrightCore
         keys.onRecording = { [weak self] in self?.read($0) }
         defer { keys.onRecording = nil }
         NSApp.activate()
-        guard alert.runModal() == .alertFirstButtonReturn, let chord = recorder.chord, chord.problem == nil else { return nil }
+        guard alert.runModal() == .alertFirstButtonReturn, let chord = recorder.chord, problem(with: chord) == nil else { return nil }
         return chord
     }
+
+    private func problem(with chord: KeyChord) -> String? { chord == taken ? "Your other shortcut is this one" : chord.problem }
 
     private func read(_ raw: RawKey) {
         recorder.read(raw)
         guard let chord = recorder.chord else { return }
         shortcut.stringValue = chord.title
         shortcut.textColor = .labelColor
-        problem.stringValue = chord.problem ?? " "
-        alert.buttons[0].isEnabled = chord.problem == nil
+        problem.stringValue = problem(with: chord) ?? " "
+        alert.buttons[0].isEnabled = problem(with: chord) == nil
     }
 }

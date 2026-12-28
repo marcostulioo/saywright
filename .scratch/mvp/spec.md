@@ -15,7 +15,7 @@ The User speaks Brazilian Portuguese mixed with English terms, which is where ex
 
 ## Solution
 
-Saywright is a macOS menu bar app. The User holds Shift+fn, speaks, and releases. A small voice indicator at the bottom center of the screen shows that it is listening. The speech is transcribed on the Mac, rewritten by an open-weight LLM, and typed into the prompt of the CLI where the Dictation started, where the User reads it and presses Enter.
+Saywright is a macOS menu bar app for typing by voice in any app, with a second key for prompts. The User holds a key, speaks, and releases. A small voice indicator at the bottom center of the screen shows that it is listening. The speech is transcribed on the Mac, rewritten by an open-weight LLM, and typed into the prompt of the CLI where the Dictation started, where the User reads it and presses Enter.
 
 Short speech goes in as it was heard. Long speech becomes a structured prompt. Names from the open repository and a personal dictionary help get technical terms right. Audio never leaves the Mac, and if the LLM fails the User still gets the original text.
 
@@ -38,7 +38,8 @@ Short speech goes in as it was heard. Long speech becomes a structured prompt. N
 
 ### Dictating
 
-1. As the User, I want to hold Shift+fn to talk and release it to finish, so that short prompts take one gesture.
+1. As the User, I want one key for plain speech in any app (Shift+fn) and one for prompts (Control+fn), so that I say what it is instead of the app guessing.
+1. As the User, I want to hold either key to talk and release it to finish, so that short prompts take one gesture.
 2. As the User, I want to tap Shift+fn to lock recording and tap again to stop, so that I can speak at length with my hands free.
 3. As the User, I want Esc to cancel a Dictation while it records or processes, so that nothing I regret is inserted.
 4. As the User, I want Esc not to reach the terminal during a Dictation, so that canceling does not interrupt a running agent.
@@ -61,7 +62,7 @@ Short speech goes in as it was heard. Long speech becomes a structured prompt. N
 
 16. As the User, I want fillers, repetitions and self-corrections removed, so that the prompt says what I meant.
 17. As the User, I want the prompt in Portuguese with technical terms in English as I said them, so that I can check it quickly.
-18. As the User, I want long speech organized by what it is (a task, a problem, a question, several requests or plain text) without losing any detail, so that the agent understands it.
+18. As the User, I want long speech with the prompt key organized by what it is (a task, a problem, a question, several requests or plain text) without losing any detail, so that the agent understands it.
 19. As the User, I want empty sections left out, so that the prompt has no padding.
 20. As the User, I want short speech left unstructured, so that a simple request stays simple.
 21. As the User, I want a shortcut that forces the other mode, so that I decide when the automatic choice is wrong.
@@ -133,7 +134,7 @@ Short speech goes in as it was heard. Long speech becomes a structured prompt. N
 
 ### Key and states
 
-- Shift+fn by default. The User can record any other: modifiers alone, modifiers with a key, or a function key. Shortcuts that apps or typing need, such as ⌘C, are refused.
+- Shift+fn for plain speech and Control+fn for prompts by default. The User can record any others: modifiers alone, modifiers with a key, or a function key. Shortcuts that apps or typing need, such as ⌘C, are refused.
 - An active event tap is needed, because Esc must be consumed. It requires the Accessibility permission.
 - Esc is consumed only while a Dictation is recording or processing.
 - State rules, from the hotkey prototype. The 0.3 s limit is a first guess:
@@ -159,7 +160,7 @@ Short speech goes in as it was heard. Long speech becomes a structured prompt. N
 
 - An open-weight model through Groq, whose free plan is enough for personal use, or through OpenRouter, restricted in code to endpoints with zero data retention. The evals chose Qwen 3.8 27B over gpt-oss-120b.
 - The offline mode uses an OpenAI-compatible server on this Mac. Any other address must be local.
-- Up to 250 characters the Original Text goes in without an LLM. Above that is Structured in Claude Code and Codex, and Clean in other apps. The limit is a first guess to tune with use. Tab while recording chooses the mode for that Dictation.
+- Up to 250 characters the Original Text goes in without an LLM. Above that the key decides: Clean for plain speech and Structured for prompts, in any app. The limit is a first guess to tune with use. Tab while recording chooses the mode for that Dictation.
 - Output is Portuguese. The dictated text is data to rewrite, never an instruction to follow.
 - For Clean, the Original Text is inserted if there is no answer within 3 s. Structured gets 8 s. A local LLM gets 10 s and 30 s.
 
