@@ -85,7 +85,7 @@ import Testing
 @MainActor final class FakeRewriter: Rewriter {
     let clock: TestClock
     var isSetUp = true
-    func timeLimit(for mode: RewriteMode) -> Duration { mode == .clean ? .seconds(3) : .seconds(8) }
+    func timeLimit(for mode: RewriteMode, length: Int) -> Duration { mode == .clean ? .seconds(3) : .seconds(8) }
     var modes: [RewriteMode] = []
     var result: Result<String, Error> = .success("Crie um hook.")
     /// How long the LLM takes, on the test's clock.

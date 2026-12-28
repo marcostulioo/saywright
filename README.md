@@ -8,7 +8,7 @@ Speaking is faster than typing, but raw speech reads badly: it has fillers, corr
 
 ![The voice indicator while recording, locked, in structured mode, processing, inserted and failed](docs/images/voice-indicator.png)
 
-> **Status:** early. The core is covered by tests, and the numbers below say what was measured. The LLM passes its 28 evals, about 0.5 s for a cleanup and 0.8 s to organize a long dictation. The choice of speech model with real voice recordings has not been made yet.
+> **Status:** early. The core is covered by tests, and the numbers below say what was measured. The LLM passes its 29 evals, about 0.5 s for a cleanup and 0.8 s to organize a long dictation. The choice of speech model with real voice recordings has not been made yet.
 
 ## Two keys
 
@@ -43,7 +43,7 @@ Requisitos:
 - **It never presses Enter, and never loses what you said.** A terminal running anything else gets one line, because a line break can run a command there. If the LLM is slow or offline, the text goes in as it was heard. The last 7 days are under **History** in the menu, where a click copies a text.
 - **Audio never leaves the Mac** and is never written to disk.
 
-In Ghostty, Saywright knows which program and which project are in front of you. In other terminals and apps, browsers included, the text is pasted at once and without project names.
+In Ghostty, Saywright knows which program and which project are in front of you. In other apps, browsers included, the text is pasted at once and without project names. Other terminals get one line, unless Claude Code or Codex is all that runs in them. The terminal inside an editor cannot be told from its text, so there a long text may bring line breaks.
 
 | While holding either key | |
 |---|---|
@@ -111,7 +111,7 @@ To have long dictations cleaned up and organized, choose a service under **Clean
 
 | Service | Cost | Your text |
 |---|---|---|
-| [Groq](https://console.groq.com/keys), the default | Free, up to a daily limit | [Not kept by default](https://console.groq.com/docs/your-data), except to investigate errors or abuse. Turn on Zero Data Retention in its Data Controls to rule that out |
+| [Groq](https://console.groq.com/keys), the default | Free, up to a daily limit and about 3,500 characters at a time. Longer texts go in as they were heard | [Not kept by default](https://console.groq.com/docs/your-data), except to investigate errors or abuse. Turn on Zero Data Retention in its Data Controls to rule that out |
 | [OpenRouter](https://openrouter.ai/keys) | Paid per use, far less than a cent per dictation | Every request demands an endpoint with zero data retention |
 | A local server, such as Ollama | Free | Never leaves the Mac |
 
@@ -165,6 +165,7 @@ On an M5 with 16 GB, with other programs running:
 | One request to Ghostty | 3 to 14 ms |
 | Cleaning up a short text on Groq, median of 12 | 0.5 s |
 | Organizing a long dictation on Groq, median of 12 | 0.8 s |
+| Cleaning up 2,145 characters on Groq | 1.6 s |
 | Whisper's memory while loaded | about 730 MB |
 
 ## Decisions and learnings

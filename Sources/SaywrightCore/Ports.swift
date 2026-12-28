@@ -51,7 +51,7 @@ public enum RewriteMode: String, Sendable {
     /// False until the User sets up an LLM; the Original Text is then what is wanted, not a failure.
     var isSetUp: Bool { get }
     /// How long the User should wait before getting the Original Text instead.
-    func timeLimit(for mode: RewriteMode) -> Duration
+    func timeLimit(for mode: RewriteMode, length: Int) -> Duration
     /// `names` are the ones the speaker may have meant, spelled as they should be.
     func rewrite(_ original: String, mode: RewriteMode, names: [String]) async throws -> String
 }

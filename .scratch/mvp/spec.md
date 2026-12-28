@@ -162,7 +162,7 @@ Short speech goes in as it was heard. Long speech becomes a structured prompt. N
 - The offline mode uses an OpenAI-compatible server on this Mac. Any other address must be local.
 - Up to 250 characters the Original Text goes in without an LLM. Above that the key decides: Clean for plain speech and Structured for prompts, in any app. The limit is a first guess to tune with use. Tab while recording chooses the mode for that Dictation.
 - Output is Portuguese. The dictated text is data to rewrite, never an instruction to follow.
-- For Clean, the Original Text is inserted if there is no answer within 3 s. Structured gets 8 s. A local LLM gets 10 s and 30 s.
+- For Clean, the Original Text is inserted if there is no answer within 3 s. Structured gets 8 s. A local LLM gets 10 s and 30 s. Long texts get more: 2 ms for each character, or 10 ms locally.
 
 ### Vocabulary
 

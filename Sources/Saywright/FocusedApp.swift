@@ -5,18 +5,24 @@ import SaywrightCore
 /// Inserts into Ghostty through its automation API, which works behind other apps too, and into anything else by pasting.
 @MainActor final class FocusedApp: Target {
     nonisolated static let ghostty = "com.mitchellh.ghostty"
-    private let frontmost: () -> (id: String, process: pid_t)?
-    private let processOf: (String) -> pid_t?
-    private let bringToFront: (String) -> Void
+    /// Other terminals, where a line break may be an Enter. The one in an editor cannot be told from its text.
+    private static let terminals: Set = [
+        "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "net.kovidgoyal.kitty", "org.alacritty",
+        "com.github.wez.wezterm", "co.zeit.hyper",
+    ]
+    typealias App = (id: String, process: pid_t)
+
+    private let frontmost: () -> App?
+    private let running: () -> [App]
+    private let bringToFront: (pid_t) -> Void
     private let terminal: any TerminalControl
     private let processes: (pid_t) -> [TerminalProcess]
     private let paste: (String) async throws -> Void
 
-    init(frontmost: @escaping () -> (id: String, process: pid_t)?, processOf: @escaping (String) -> pid_t?,
-         bringToFront: @escaping (String) -> Void, terminal: any TerminalControl,
+    init(frontmost: @escaping () -> App?, running: @escaping () -> [App], bringToFront: @escaping (pid_t) -> Void, terminal: any TerminalControl,
          processes: @escaping (pid_t) -> [TerminalProcess], paste: @escaping (String) async throws -> Void) {
         self.frontmost = frontmost
-        self.processOf = processOf
+        self.running = running
         self.bringToFront = bringToFront
         self.terminal = terminal
         self.processes = processes
@@ -25,42 +31,55 @@ import SaywrightCore
 
     convenience init() {
         let clipboard = ClipboardPaste()
-        self.init(frontmost: {
-            NSWorkspace.shared.frontmostApplication.map { ($0.targetID, $0.processIdentifier) }
-        }, processOf: { id in
-            NSWorkspace.shared.runningApplications.first { $0.targetID == id }?.processIdentifier
-        }, bringToFront: { id in
-            guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.targetID == id }) else { return }
+        self.init(frontmost: { NSWorkspace.shared.frontmostApplication?.app }, running: { NSWorkspace.shared.runningApplications.map(\.app) },
+                  bringToFront: { process in
+            let element = AXUIElementCreateApplication(process)
+            // The keyboard waits meanwhile, and an app that hangs would not answer for seconds.
+            AXUIElementSetMessagingTimeout(element, 0.5)
             // macOS may ignore `activate` from an app that is not active itself; the Accessibility permission allows this.
-            AXUIElementSetAttributeValue(AXUIElementCreateApplication(app.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
-            app.activate()
+            AXUIElementSetAttributeValue(element, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+            NSRunningApplication(processIdentifier: process)?.activate()
         }, terminal: GhosttyScript(), processes: terminalProcesses, paste: clipboard.paste)
     }
 
     func focus() throws -> Focus? {
         guard let app = frontmost() else { return nil }
-        guard app.id == Self.ghostty else { return Focus(id: app.id, kind: .app) }
+        guard app.id == Self.ghostty else { return pasted(app) }
         do {
             let focused = try terminal.focused()
-            return describe(focused.id, folder: focused.folder, title: focused.title, in: app.process)
+            return typed(focused.id, folder: focused.folder, title: focused.title, in: app.process)
         } catch let failure as ScriptFailure {
             if let error = failure.userError { throw error }
             // An old Ghostty, or one with its automation turned off, can still be pasted into.
-            return Focus(id: app.id, kind: .terminal)
+            return pasted(app)
         }
     }
 
-    private func describe(_ id: String, folder: String, title: String, in process: pid_t) -> Focus {
+    /// A terminal of Ghostty.
+    private func typed(_ id: String, folder: String, title: String, in process: pid_t) -> Focus {
         let isAgent = isCodingAgent(in: realPath(folder), title: title, among: processes(process))
         return Focus(id: id, kind: isAgent ? .agent : .terminal, folder: folder.isEmpty ? nil : URL(filePath: folder))
     }
 
+    private static let pastedPrefix = "process "
+
+    /// Any other app. It is known by its process, since two copies of a browser have the same identifier.
+    private func pasted(_ app: App) -> Focus {
+        let mayRunCommands = app.id == Self.ghostty || Self.terminals.contains(app.id) && !areAllCodingAgents(processes(app.process))
+        return Focus(id: "\(Self.pastedPrefix)\(app.process)", kind: mayRunCommands ? .terminal : .app)
+    }
+
+    /// Nil for a terminal of Ghostty.
+    private func pastedProcess(_ focus: Focus) -> pid_t? {
+        focus.id.hasPrefix(Self.pastedPrefix) ? pid_t(focus.id.dropFirst(Self.pastedPrefix.count)) : nil
+    }
+
     func refreshed(_ focus: Focus) throws -> Focus? {
-        guard focus.kind != .app, focus.id != Self.ghostty else { return processOf(focus.id) == nil ? nil : focus }
-        guard let process = processOf(Self.ghostty) else { return nil }
+        if let process = pastedProcess(focus) { return running().first { $0.process == process }.map(pasted) }
+        guard let ghostty = running().first(where: { $0.id == Self.ghostty }) else { return nil }
         do {
             let now = try terminal.terminal(focus.id)
-            return describe(focus.id, folder: now.folder, title: now.title, in: process)
+            return typed(focus.id, folder: now.folder, title: now.title, in: ghostty.process)
         } catch let failure as ScriptFailure {
             if failure.isMissing { return nil }
             throw failure.userError ?? UserError("Ghostty did not answer")
@@ -73,17 +92,17 @@ import SaywrightCore
     }
 
     /// Pastes only into the app the text is for: in another one it would be lost, or worse, sent.
-    private func paste(_ text: String, into id: String) async throws {
-        if frontmost()?.id != id {
-            bringToFront(id)
-            for _ in 0..<50 where frontmost()?.id != id { try await Task.sleep(for: .milliseconds(20)) }
-            guard frontmost()?.id == id else { throw UserError("Another app is in front") }
+    private func paste(_ text: String, into process: pid_t) async throws {
+        if frontmost()?.process != process {
+            bringToFront(process)
+            for _ in 0..<50 where frontmost()?.process != process { try await Task.sleep(for: .milliseconds(20)) }
+            guard frontmost()?.process == process else { throw UserError("Another app is in front") }
         }
         try await paste(text)
     }
 
     func insert(_ part: String, into focus: Focus) async throws {
-        guard focus.kind != .app, focus.id != Self.ghostty else { return try await paste(part, into: focus.id) }
+        if let process = pastedProcess(focus) { return try await paste(part, into: process) }
         do {
             try terminal.send(part, to: focus.id)
         } catch let failure as ScriptFailure {
@@ -100,7 +119,7 @@ import SaywrightCore
 
 private extension NSRunningApplication {
     /// A program started from a plain file has no bundle identifier.
-    var targetID: String { bundleIdentifier ?? "process \(processIdentifier)" }
+    var app: FocusedApp.App { (bundleIdentifier ?? "", processIdentifier) }
 }
 
 struct ScriptFailure: Error {

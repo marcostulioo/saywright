@@ -33,6 +33,7 @@ import SaywrightCore
 
     /// The new shortcut, or nil if the User keeps the one they have.
     func run() -> KeyChord? {
+        keys.mayRecord = { NSApp.isActive }
         keys.onRecording = { [weak self] in self?.read($0) }
         defer { keys.onRecording = nil }
         NSApp.activate()

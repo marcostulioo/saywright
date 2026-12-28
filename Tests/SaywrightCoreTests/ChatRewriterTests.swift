@@ -56,7 +56,7 @@ import Testing
         let body = try sentBody(http)
         #expect(body["provider"] == nil)
         #expect(body["reasoning"] == nil, "Groq refuses fields it does not know")
-        #expect(groq.timeLimit(for: .clean) == rewriter(http).timeLimit(for: .clean))
+        #expect(groq.timeLimit(for: .clean, length: 0) == rewriter(http).timeLimit(for: .clean, length: 0))
     }
 
     @Test func theFreeLimitIsExplained() async {
@@ -101,14 +101,14 @@ import Testing
 
     @Test func aLocalModelGetsMoreTime() {
         let remote = rewriter(Self.answer("")), local = rewriter(Self.answer(""), Self.local)
-        #expect(remote.timeLimit(for: .clean) == .seconds(3))
-        #expect(local.timeLimit(for: .clean) > remote.timeLimit(for: .clean))
-        #expect(local.timeLimit(for: .structured) > remote.timeLimit(for: .structured))
+        #expect(remote.timeLimit(for: .clean, length: 0) == .seconds(3))
+        #expect(local.timeLimit(for: .clean, length: 0) > remote.timeLimit(for: .clean, length: 0))
+        #expect(local.timeLimit(for: .structured, length: 0) > remote.timeLimit(for: .structured, length: 0))
     }
 
     @Test func structuringGetsMoreTimeThanCleaning() {
         let remote = rewriter(Self.answer(""))
-        #expect(remote.timeLimit(for: .structured) > remote.timeLimit(for: .clean))
+        #expect(remote.timeLimit(for: .structured, length: 0) > remote.timeLimit(for: .clean, length: 0))
     }
 
     /// An email or a chat message is not a prompt, and its speaker may not be talking about code.
@@ -177,12 +177,35 @@ import Testing
         #expect(try await rewriter(Self.answer("Roda os testes.", finish: nil)).rewrite("roda os testes", mode: .clean, names: []) == "Roda os testes.")
     }
 
-    /// Without it Groq guesses how much will come, and refuses what may not fit in the 1,000 output tokens a minute of its free plan.
-    @Test(arguments: [(LLMConfig.Server.groq(key: "k"), 600, 400), (.groq(key: "k"), 6000, 1000), (.openRouter(key: "k"), 6000, 3100)])
-    func theAnswerHasALimitThatFollowsTheDictation(server: LLMConfig.Server, length: Int, limit: Int) async throws {
+    /// Without it Groq guesses how much will come, and refuses what may not fit in the 1,000 output tokens a minute of its
+    /// free plan. 3,500 characters still fit; beyond that only a paid account can answer, so it is not cut short.
+    @Test(arguments: [(600, 400), (3500, 1000), (6000, 3100)]) func groqIsToldHowLongTheAnswerCanBe(length: Int, limit: Int) async throws {
         let http = Self.answer("")
-        _ = try await rewriter(http, server).rewrite(String(repeating: "a", count: length), mode: .clean, names: [])
+        _ = try await rewriter(http, .groq(key: "k")).rewrite(String(repeating: "a", count: length), mode: .clean, names: [])
         #expect(try sentBody(http)["max_tokens"] as? Int == limit)
+    }
+
+    /// A local model may think although it is asked not to, and that would use up the limit.
+    @Test(arguments: [LLMConfig.Server.openRouter(key: "k"), .local(address: "http://localhost:11434/v1")])
+    func theOthersNeedNoLimit(server: LLMConfig.Server) async throws {
+        let http = Self.answer("")
+        _ = try await rewriter(http, server).rewrite("oi", mode: .clean, names: [])
+        #expect(try sentBody(http)["max_tokens"] == nil)
+    }
+
+    @Test(arguments: [413, 429]) func aTextTooLongForTheFreePlanIsExplained(status: Int) async {
+        let http = FakeHTTP(.success((status, #"{"error":{"message":"Request too large for model `x` on output tokens per minute (OTPM): Limit 1000"}}"#)))
+        await #expect(throws: UserError("Too long for Groq's free plan")) {
+            try await rewriter(http, .groq(key: "k")).rewrite("oi", mode: .clean, names: [])
+        }
+    }
+
+    /// Groq took 2.1 s for 2,145 characters, and others are slower.
+    @Test(arguments: [LLMConfig.Server.groq(key: "k"), .local(address: "http://localhost:11434/v1")]) func longTextsGetMoreTime(server: LLMConfig.Server) {
+        let some = rewriter(Self.answer(""), server)
+        for mode in [RewriteMode.clean, .structured] {
+            #expect(some.timeLimit(for: mode, length: 2000) >= some.timeLimit(for: mode, length: 0) + .seconds(4))
+        }
     }
 
     /// Thinking would use up the time limit, and the evals pass without it.

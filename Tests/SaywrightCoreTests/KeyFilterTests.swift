@@ -101,6 +101,23 @@ import Testing
         #expect(events.all == [.down])
     }
 
+    /// The dialog may stay open behind another app.
+    @Test func keysForAnotherAppAreNotTaken() {
+        var seen: [RawKey] = []
+        var isInFront = true
+        filter.onRecording = { seen.append($0) }
+        filter.mayRecord = { isInFront }
+        #expect(filter.read(.key(code: 0), at: 0))
+        isInFront = false
+        #expect(filter.read(.keyUp(code: 0), at: 0.1), "its press was kept")
+        #expect(!filter.read(.key(code: 1), at: 1))
+        #expect(!filter.read(.key(code: 1, isRepeat: true), at: 1.1))
+        #expect(!filter.read(.keyUp(code: 1), at: 1.2))
+        #expect(!filter.read(.modifiers(flags: shiftFn), at: 2))
+        #expect(seen == [.key(code: 0)])
+        #expect(events.all.isEmpty, "and nothing is dictated")
+    }
+
     @Test(arguments: [Int64(53), 36, 76]) func returnAndEscStillReachTheDialog(code: Int64) {
         var seen: [RawKey] = []
         filter.onRecording = { seen.append($0) }
@@ -149,6 +166,18 @@ import Testing
         #expect(filter.read(.keyUp(code: space), at: 3))
         _ = filter.read(.modifiers(flags: 0), at: 3.1)
         #expect(events.all == [.down, .otherKey, .promptDown, .up])
+    }
+
+    /// After a while it is a finger that slipped, and its release must not end the Dictation.
+    @Test func aKeyInsideTheOtherDoesNotTakeOverLater() {
+        filter.chord = KeyChord(flags: option | 0x20)
+        filter.promptChord = KeyChord(flags: option, key: space)
+        _ = filter.read(.modifiers(flags: option | 0x20), at: 0)
+        _ = filter.read(.key(code: space), at: 5)
+        _ = filter.read(.keyUp(code: space), at: 5.1)
+        #expect(events.all == [.down, .otherKey])
+        _ = filter.read(.modifiers(flags: 0), at: 9)
+        #expect(events.all == [.down, .otherKey, .up])
     }
 
     @Test func aLostReleaseOfTheSecondKeyIsNoticed() {

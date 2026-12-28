@@ -60,7 +60,7 @@ import Foundation
     /// The last recording if it could not be transcribed, so that what was said is not lost.
     private var unheard: (recording: Recording, request: Request)?
     /// Where the User was when the key went down. Another app may come to the front while they speak.
-    private var origin: Task<Focus?, Never>?
+    private var origin: Task<Focus?, Error>?
     /// Read while the User speaks, so it adds no wait.
     private var vocabulary: Task<Vocabulary, Never>?
 
@@ -137,9 +137,9 @@ import Foundation
         self.request = request
         transcriber.prepare()
         state = .holding(since: time)
-        let origin = Task { try? target.focus() }
+        let origin = Task { try target.focus() }
         self.origin = origin
-        vocabulary = Task { await vocabularySource.vocabulary(for: origin.value?.folder) }
+        vocabulary = Task { await vocabularySource.vocabulary(for: (try? origin.value)?.folder) }
         isMicrophoneOpen = false
         recorder.start { [weak self] error in
             guard let self else { return }
@@ -236,7 +236,7 @@ import Foundation
     private func rewrite(_ original: String, mode: RewriteMode, names: [String]) async throws -> String {
         var isLate = false
         let answer = Task { try await rewriter.rewrite(original, mode: mode, names: names) }
-        let timer = Task { [clock, limit = rewriter.timeLimit(for: mode)] in
+        let timer = Task { [clock, limit = rewriter.timeLimit(for: mode, length: original.count)] in
             try await clock.sleep(for: limit)
             isLate = true
             answer.cancel()
@@ -263,9 +263,10 @@ import Foundation
         }
     }
 
-    /// Where the Dictation started, as it is now. What has the focus only counts if nothing had it then.
+    /// Where the Dictation started, as it is now. What has the focus only counts if nothing had it then; not if that
+    /// could not be read, because the text would go into whatever is in front.
     private func destination() async throws -> Focus {
-        if let origin = await origin?.value {
+        if let origin = try await origin?.value {
             guard let now = try target.refreshed(origin) else { throw UserError(origin.kind == .app ? "The app was closed" : "The terminal was closed") }
             return now
         }

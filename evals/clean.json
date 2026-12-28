@@ -223,5 +223,36 @@
       "Receita",
       "\\*\\*"
     ]
+  },
+  {
+    "name": "long-announcement",
+    "said": "oi pessoal então sobre a mudança do escritório a gente fechou o contrato do prédio novo na rua augusta e a mudança vai ser no dia quinze de fevereiro cada time precisa separar o que vai levar e o que pode ser doado até o dia dez a empresa de mudança cobra por caixa então por favor não guardem coisa que ninguém usa os monitores vão ser levados pela equipe de ti e não pelos carregadores porque da última vez quebraram três a internet só vai estar pronta no dia dezoito então nos dias dezesseis e dezessete todo mundo trabalha de casa quem precisar de crachá novo tem que mandar uma foto pra ana até sexta e quem vai de carro precisa cadastrar a placa porque o estacionamento só tem vinte vagas agora sobre a festa de fim de ano o orçamento que a gente recebeu ficou em doze mil reais e eu achei caro talvez dê pra fazer no próprio terraço do prédio novo se a administração liberar eu vou falar com eles na segunda e aviso vocês a comida pode ser do mesmo restaurante do ano passado que todo mundo gostou mas dessa vez com mais opção vegetariana porque faltou a música fica com o pedro que já tem a caixa de som e se chover a gente passa pra sala grande do segundo andar e por último o relatório trimestral precisa sair até o dia vinte de janeiro eu já escrevi a parte de vendas falta a de suporte e a de produto a carla ficou de mandar os números de suporte na quarta e o joão os de produto na quinta se alguém achar erro nos meus números me avisa direto não responde no grupo pra não confundir o cliente vai ver só a versão final então nada de mandar rascunho pra fora da empresa combinado ah e lembrei de mais uma coisa o treinamento de segurança é obrigatório e vence no fim do mês são quarenta minutos de vídeo e uma prova no final quem não fizer perde o acesso ao sistema e aí só o suporte da matriz consegue liberar e eles levam uns três dias então não deixem pra última hora quem já fez no ano passado precisa fazer de novo porque o conteúdo mudou bastante depois daquele problema que teve com o fornecedor em agosto qualquer dúvida sobre isso falem com a renata do rh que ela tem a lista de quem falta obrigado gente bom resto de semana",
+    "must": [
+      "rua augusta",
+      "quinze|15",
+      "dia (dez|10)",
+      "(quebraram|quebrado).*(três|3)",
+      "dezoito|18",
+      "dezesseis|16",
+      "(vinte|20) vagas",
+      "(doze|12) mil|12\\.000",
+      "terraço",
+      "vegetariana",
+      "Pedro",
+      "segundo andar|2º andar",
+      "relatório trimestral",
+      "Carla",
+      "João",
+      "rascunho",
+      "(quarenta|40) minutos",
+      "matriz",
+      "agosto",
+      "Renata"
+    ],
+    "mustNot": [
+      "Assunto",
+      "\\*\\*",
+      "Objetivo"
+    ]
   }
 ]

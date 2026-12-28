@@ -27,6 +27,12 @@ public func isCodingAgent(in folder: String, title: String, among processes: [Te
     return withAgent.count == terminals.count || title.hasStatusMark
 }
 
+/// Whether every one of the terminals shows Claude Code or Codex, for when it is not known which is focused.
+public func areAllCodingAgents(_ processes: [TerminalProcess]) -> Bool {
+    let terminals = Dictionary(grouping: processes, by: \.terminal).values
+    return !terminals.isEmpty && terminals.allSatisfy { $0.contains { $0.isForeground && agents.contains($0.name) } }
+}
+
 private extension String {
     /// Claude Code starts its title with a star, or with something that spins while it works.
     var hasStatusMark: Bool {

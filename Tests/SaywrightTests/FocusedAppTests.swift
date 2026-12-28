@@ -26,21 +26,27 @@ import Testing
     let terminal = FakeTerminal()
     let pasted = Pasted()
     final class Screen {
-        var front = ""
-        var asked: [String] = []
+        var front: (id: String, process: pid_t) = ("", 0)
+        var running: [(id: String, process: pid_t)] = []
+        var asked: [pid_t] = []
         /// Whether macOS lets an app come back.
         var obeys = true
     }
     let screen = Screen()
 
-    func app(_ id: String = FocusedApp.ghostty, running program: String = "claude") -> FocusedApp {
-        screen.front = id
-        return FocusedApp(frontmost: { [screen] in (screen.front, 1) }, processOf: { _ in 1 }, bringToFront: { [screen] id in
-            screen.asked.append(id)
-            if screen.obeys { screen.front = id }
-        }, terminal: terminal,
-                   processes: { _ in [TerminalProcess(terminal: 1, name: program, folder: "/shop", isForeground: true)] },
-                   paste: { [pasted] in pasted.all.append($0) })
+    let popup: (id: String, process: pid_t) = ("popup", 99)
+
+    /// `programs` run in the foreground, one in each terminal.
+    func app(_ id: String = FocusedApp.ghostty, running programs: String...) -> FocusedApp {
+        screen.front = (id, 1)
+        screen.running = [popup, (id, 2), (id, 1)]
+        let programs = programs.isEmpty ? ["claude"] : programs
+        return FocusedApp(frontmost: { [screen] in screen.front }, running: { [screen] in screen.running }, bringToFront: { [screen] process in
+            screen.asked.append(process)
+            if screen.obeys { screen.front = screen.running.first { $0.process == process }! }
+        }, terminal: terminal, processes: { _ in
+            programs.enumerated().map { TerminalProcess(terminal: Int32($0.offset), name: $0.element, folder: "/shop", isForeground: true) }
+        }, paste: { [pasted] in pasted.all.append($0) })
     }
 
     @Test func anAgentInGhosttyIsTyped() async throws {
@@ -57,7 +63,7 @@ import Testing
 
     @Test func otherAppsArePastedInto() async throws {
         let focus = try #require(try app("com.apple.Notes").focus())
-        #expect(focus == Focus(id: "com.apple.Notes", kind: .app))
+        #expect(focus == Focus(id: "process 1", kind: .app))
         try await app("com.apple.Notes").insert("olá", into: focus)
         #expect(pasted.all == ["olá"])
     }
@@ -76,7 +82,7 @@ import Testing
     @Test func aTerminalIsTypedIntoWithoutComingBack() async throws {
         let app = app()
         let focus = try #require(try app.focus())
-        screen.front = "popup"
+        screen.front = popup
         #expect(try app.refreshed(focus) == focus)
         try await app.insert("olá", into: focus)
         #expect(terminal.sent == ["olá"])
@@ -86,17 +92,54 @@ import Testing
     @Test func anotherAppComesBackBeforeThePaste() async throws {
         let app = app("com.apple.Notes")
         let focus = try #require(try app.focus())
-        screen.front = "popup"
+        screen.front = popup
         #expect(try app.refreshed(focus) == focus)
         try await app.insert("olá", into: focus)
-        #expect(screen.asked == ["com.apple.Notes"])
+        #expect(screen.asked == [1])
         #expect(pasted.all == ["olá"])
+    }
+
+    /// Two Chromes with different profiles have the same identifier.
+    @Test func anotherCopyOfTheAppIsAnotherApp() async throws {
+        let app = app("com.google.Chrome")
+        let focus = try #require(try app.focus())
+        screen.front = ("com.google.Chrome", 2)
+        try await app.insert("olá", into: focus)
+        #expect(screen.asked == [1])
+        #expect(screen.front.process == 1)
+        #expect(pasted.all == ["olá"])
+    }
+
+    @Test func anAppThatWasClosedIsGone() throws {
+        let app = app("com.apple.Notes")
+        let focus = try #require(try app.focus())
+        screen.running = [popup]
+        #expect(try app.refreshed(focus) == nil)
+    }
+
+    // MARK: Other terminals
+
+    /// Which of its terminals is focused is not known, and in an old bash a line break is an Enter.
+    @Test func anotherTerminalGetsNoLineBreaks() async throws {
+        let app = app("com.apple.Terminal", running: "claude", "ssh")
+        let focus = try #require(try app.focus())
+        #expect(focus.kind == .terminal)
+        try await app.insert("olá", into: focus)
+        #expect(pasted.all == ["olá"])
+        #expect(terminal.sent.isEmpty)
+    }
+
+    @Test func anotherTerminalWithNothingButAgentsGetsTheTextAsItIs() throws {
+        let app = app("com.apple.Terminal", running: "claude", "codex")
+        let focus = try #require(try app.focus())
+        #expect(focus.kind == .app)
+        #expect(try self.app("com.apple.Terminal", running: "claude", "zsh").refreshed(focus)?.kind == .terminal, "one was closed meanwhile")
     }
 
     @Test func nothingIsPastedIntoTheWrongApp() async throws {
         let app = app("com.apple.Notes")
         let focus = try #require(try app.focus())
-        screen.front = "popup"
+        screen.front = popup
         screen.obeys = false
         await #expect(throws: UserError("Another app is in front")) { try await app.insert("olá", into: focus) }
         #expect(pasted.all.isEmpty)

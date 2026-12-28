@@ -257,6 +257,20 @@ import Testing
         #expect(target.parts.map(\.focus) == ["t2"])
     }
 
+    /// Ghostty was busy when the key went down. What is in front later may be anything.
+    @Test func whenTheStartCouldNotBeReadTheTextIsCopied() async {
+        target.focusError = UserError("Ghostty is not responding")
+        engine.handle(.down, at: 0)
+        for _ in 0..<1000 where vocabulary.folders.isEmpty { await Task.yield() }
+        target.focusError = nil
+        target.current = Focus(id: "popup", kind: .app)
+        engine.handle(.up, at: 10)
+        await engine.finishProcessing()
+        #expect(target.parts.isEmpty)
+        #expect(target.copied == ["cria um hook"])
+        #expect(shown.last == .failed("Ghostty is not responding. Copied, paste with ⌘V"))
+    }
+
     @Test func escWhileInsertingDoesNotTouchTheClipboard() async {
         transcriber.gate.close()
         hold()
