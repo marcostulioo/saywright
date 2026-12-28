@@ -114,6 +114,11 @@ import Testing
         if let focusError { throw focusError }
         return current
     }
+    /// What became of a focus since it was read; itself when nothing is said here.
+    var changed: [String: Focus?] = [:]
+    var copied: [String] = []
+    func refreshed(_ focus: Focus) throws -> Focus? { changed[focus.id] ?? focus }
+    func copy(_ text: String) { copied.append(text) }
     func insert(_ part: String, into focus: Focus) async throws {
         if let error { throw error }
         parts.append((part, focus.id))

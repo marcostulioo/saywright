@@ -13,6 +13,10 @@ import Testing
             if let failure { throw failure }
             return ("t1", folder, "shop")
         }
+        func terminal(_ id: String) throws -> (folder: String, title: String) {
+            if let failure { throw failure }
+            return (folder, "shop")
+        }
         func send(_ text: String, to id: String) throws {
             if let failure { throw failure }
             sent.append(text)
@@ -21,9 +25,20 @@ import Testing
     final class Pasted { var all: [String] = [] }
     let terminal = FakeTerminal()
     let pasted = Pasted()
+    final class Screen {
+        var front = ""
+        var asked: [String] = []
+        /// Whether macOS lets an app come back.
+        var obeys = true
+    }
+    let screen = Screen()
 
     func app(_ id: String = FocusedApp.ghostty, running program: String = "claude") -> FocusedApp {
-        FocusedApp(frontmost: { (id, 1) }, terminal: terminal,
+        screen.front = id
+        return FocusedApp(frontmost: { [screen] in (screen.front, 1) }, processOf: { _ in 1 }, bringToFront: { [screen] id in
+            screen.asked.append(id)
+            if screen.obeys { screen.front = id }
+        }, terminal: terminal,
                    processes: { _ in [TerminalProcess(terminal: 1, name: program, folder: "/shop", isForeground: true)] },
                    paste: { [pasted] in pasted.all.append($0) })
     }
@@ -54,6 +69,48 @@ import Testing
         #expect(focus.kind == .terminal, "what runs in it is not known, so it gets no line breaks")
         try await app().insert("olá", into: focus)
         #expect(pasted.all == ["olá"])
+    }
+
+    // MARK: Another app came to the front
+
+    @Test func aTerminalIsTypedIntoWithoutComingBack() async throws {
+        let app = app()
+        let focus = try #require(try app.focus())
+        screen.front = "popup"
+        #expect(try app.refreshed(focus) == focus)
+        try await app.insert("olá", into: focus)
+        #expect(terminal.sent == ["olá"])
+        #expect(screen.asked.isEmpty)
+    }
+
+    @Test func anotherAppComesBackBeforeThePaste() async throws {
+        let app = app("com.apple.Notes")
+        let focus = try #require(try app.focus())
+        screen.front = "popup"
+        #expect(try app.refreshed(focus) == focus)
+        try await app.insert("olá", into: focus)
+        #expect(screen.asked == ["com.apple.Notes"])
+        #expect(pasted.all == ["olá"])
+    }
+
+    @Test func nothingIsPastedIntoTheWrongApp() async throws {
+        let app = app("com.apple.Notes")
+        let focus = try #require(try app.focus())
+        screen.front = "popup"
+        screen.obeys = false
+        await #expect(throws: UserError("Another app is in front")) { try await app.insert("olá", into: focus) }
+        #expect(pasted.all.isEmpty)
+    }
+
+    @Test func whatRunsInATerminalIsReadAgain() throws {
+        let focus = try #require(try app().focus())
+        #expect(try app(running: "zsh").refreshed(focus)?.kind == .terminal)
+    }
+
+    @Test(arguments: [Int(errAENoSuchObject), Int(errAEIllegalIndex)]) func aClosedTerminalIsGone(code: Int) throws {
+        let focus = try #require(try app().focus())
+        terminal.failure = ScriptFailure(code: code)
+        #expect(try app().refreshed(focus) == nil)
     }
 
     @Test(arguments: [(Int(errAEEventNotPermitted), "Allow Saywright to control Ghostty in System Settings"), (Int(errAETimeout), "Ghostty is not responding")])

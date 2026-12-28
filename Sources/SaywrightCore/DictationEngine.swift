@@ -4,6 +4,8 @@ import Foundation
 @MainActor public final class DictationEngine {
     /// Releasing the key sooner than this is a tap, which locks recording.
     static let tapLimit: TimeInterval = 0.3
+    /// A shortcut with the Dictation key in it is pressed at once. After this long it is a finger that slipped.
+    static let shortcutLimit: TimeInterval = 2
     /// Text up to this long, about 45 words, goes in as it was heard unless the User chooses a mode: there is little
     /// to organize in it, and it gets there sooner and without leaving the Mac.
     static let longestWithoutLLM = 250
@@ -36,6 +38,8 @@ import Foundation
     private var processing: Task<Void, Never>?
     /// The last recording if it could not be transcribed, so that what was said is not lost.
     private var unheard: (recording: Recording, mode: RewriteMode?)?
+    /// Where the User was when the key went down. Another app may come to the front while they speak.
+    private var origin: Task<Focus?, Never>?
     /// Read while the User speaks, so it adds no wait.
     private var vocabulary: Task<Vocabulary, Never>?
 
@@ -66,14 +70,16 @@ import Foundation
             }
         case (.up, .unlocking):
             process()
-        case (.otherKey, .holding):
+        case (.otherKey, .holding(let since)) where time - since < Self.shortcutLimit:
             cancel()
         case (.otherKey, .unlocking), (.insertLast, .unlocking):
             // A shortcut with the key in it, such as ⌘C, and not the tap that ends the recording.
             state = .locked
-        case (.insertLast, .holding):
-            recorder.cancel()
-            insertLast()
+        case (.insertLast, .holding(let since)):
+            if time - since < Self.shortcutLimit {
+                recorder.cancel()
+                insertLast()
+            }
             return true
         case (.switchMode, .holding), (.switchMode, .locked), (.switchMode, .unlocking):
             chosenMode = switch chosenMode {
@@ -112,9 +118,9 @@ import Foundation
         chosenMode = nil
         transcriber.prepare()
         state = .holding(since: time)
-        vocabulary = Task {
-            await vocabularySource.vocabulary(for: (try? target.focus())?.folder)
-        }
+        let origin = Task { try? target.focus() }
+        self.origin = origin
+        vocabulary = Task { await vocabularySource.vocabulary(for: origin.value?.folder) }
         isMicrophoneOpen = false
         recorder.start { [weak self] error in
             guard let self else { return }
@@ -145,7 +151,7 @@ import Foundation
         run { [history, unheard] in
             if let unheard { return try await self.insertText(of: unheard.recording, mode: unheard.mode) }
             guard let last = history.entries.first else { throw UserError("Nothing dictated yet") }
-            try await self.insert(last.final)
+            try await self.deliver(last.final)
             return .inserted
         }
     }
@@ -188,13 +194,13 @@ import Foundation
 
         var text = original
         var outcome = Indicator.inserted
-        if rewriter.isSetUp, let mode = chosenMode ?? automaticMode(for: original) {
+        if rewriter.isSetUp, let mode = await mode(for: original, chosen: chosenMode) {
             do { text = try await rewrite(original, mode: mode, names: vocabulary.shareableNames(for: original)) } catch { outcome = .insertedOriginal(error.localizedDescription) }
             try Task.checkCancellation()
         }
         // Kept before inserting, so it is not lost if that fails.
         history.add(original: original, final: text)
-        try await insert(text)
+        try await deliver(text)
         return outcome
     }
 
@@ -210,9 +216,10 @@ import Foundation
 
     /// The sections are made for coding agents; an email, a chat message or a shell command only needs cleaning.
     /// Nil when the text goes in as it was heard.
-    private func automaticMode(for text: String) -> RewriteMode? {
+    private func mode(for text: String, chosen: RewriteMode?) async -> RewriteMode? {
+        if let chosen { return chosen }
         guard text.count > Self.longestWithoutLLM else { return nil }
-        return (try? target.focus())?.kind == .agent ? .structured : .clean
+        return (try? await destination())?.kind == .agent ? .structured : .clean
     }
 
     private func rewrite(_ original: String, mode: RewriteMode, names: [String]) async throws -> String {
@@ -234,8 +241,29 @@ import Foundation
         return final
     }
 
-    private func insert(_ text: String) async throws {
+    /// Inserts, or leaves the text on the clipboard and says so.
+    private func deliver(_ text: String) async throws {
+        do {
+            try await insert(text)
+        } catch {
+            guard !Task.isCancelled else { throw error }
+            target.copy(text)
+            throw UserError("\(error.localizedDescription). Copied, paste with ⌘V")
+        }
+    }
+
+    /// Where the Dictation started, as it is now. What has the focus only counts if nothing had it then.
+    private func destination() async throws -> Focus {
+        if let origin = await origin?.value {
+            guard let now = try target.refreshed(origin) else { throw UserError(origin.kind == .app ? "The app was closed" : "The terminal was closed") }
+            return now
+        }
         guard let focus = try target.focus() else { throw UserError("No app to insert into") }
+        return focus
+    }
+
+    private func insert(_ text: String) async throws {
+        let focus = try await destination()
         // The space separates it from the next Dictation.
         let parts = switch focus.kind {
         case .agent: terminalParts(of: text + " ")

@@ -146,6 +146,17 @@ import Testing
         #expect(shown.last == .hidden)
     }
 
+    /// A shortcut is pressed at once. Later it is a finger that slipped, and a minute of speech must not be lost to it.
+    @Test(arguments: [(KeyEvent.otherKey, false), (.insertLast, true)]) func aKeyTouchedWhileSpeakingLosesNothing(key: KeyEvent, isKept: Bool) async {
+        engine.handle(.down, at: 0)
+        #expect(engine.handle(key, at: 5) == isKept)
+        #expect(recorder.isRecording)
+        engine.handle(.up, at: 10)
+        await engine.finishProcessing()
+        #expect(recorder.canceled == 0)
+        #expect(target.text == "cria um hook")
+    }
+
     @Test func typingWhileLockedKeepsRecording() {
         engine.handle(.down, at: 0)
         engine.handle(.up, at: 0.1)
@@ -207,13 +218,60 @@ import Testing
 
     // MARK: Inserting
 
-    @Test func theTextGoesToWhatIsFocusedWhenItIsReady() async {
+    /// Starts a Dictation and lets another app come to the front while the User speaks.
+    func speakWhileAnotherAppAppears(_ other: Focus? = Focus(id: "popup", kind: .app)) async {
+        engine.handle(.down, at: 0)
+        for _ in 0..<1000 where vocabulary.folders.isEmpty { await Task.yield() }
+        target.current = other
+        engine.handle(.up, at: 10)
+        await engine.finishProcessing()
+    }
+
+    @Test(arguments: [Focus(id: "popup", kind: .app), Focus(id: "t2", kind: .agent), nil])
+    func theTextGoesToWhereTheDictationStarted(other: Focus?) async {
+        await speakWhileAnotherAppAppears(other)
+        #expect(target.parts.map(\.focus) == ["t1"])
+        #expect(shown.last == .inserted)
+        #expect(target.copied.isEmpty)
+    }
+
+    @Test func theFormatIsForWhereItStartedToo() async {
+        sayALot()
+        await speakWhileAnotherAppAppears()
+        #expect(rewriter.modes == [.structured])
+    }
+
+    /// Claude Code may have been closed meanwhile, and in a shell a line break is an Enter.
+    @Test func whatRunsInTheTerminalIsLookedAtAgain() async {
+        target.changed["t1"] = Focus(id: "t1", kind: .terminal)
+        transcriber.result = .success("um\ndois")
+        await speakWhileAnotherAppAppears()
+        #expect(target.text == "um dois")
+    }
+
+    @Test func aTerminalThatWasClosedLeavesTheTextOnTheClipboard() async {
+        target.changed["t1"] = .some(nil)
+        await speakWhileAnotherAppAppears()
+        #expect(target.parts.isEmpty, "not into whatever is in front")
+        #expect(target.copied == ["cria um hook"])
+        #expect(shown.last == .failed("The terminal was closed. Copied, paste with ⌘V"))
+    }
+
+    @Test func whenNothingWasFocusedAtTheStartItGoesToWhatIsFocusedAtTheEnd() async {
+        target.current = nil
+        await speakWhileAnotherAppAppears(Focus(id: "t2", kind: .agent))
+        #expect(target.parts.map(\.focus) == ["t2"])
+    }
+
+    @Test func escWhileInsertingDoesNotTouchTheClipboard() async {
         transcriber.gate.close()
         hold()
-        target.current = Focus(id: "t2", kind: .agent)
+        await transcriber.gate.waitForArrival()
+        target.error = UserError("no")
+        engine.handle(.escape, at: 2)
         transcriber.gate.open()
         await engine.finishProcessing()
-        #expect(target.parts.map(\.focus) == ["t2"])
+        #expect(target.copied.isEmpty)
     }
 
     /// Without bracketed paste, as in an old bash over ssh, every line break is an Enter.
@@ -294,21 +352,23 @@ import Testing
         target.current = nil
         hold()
         await engine.finishProcessing()
-        #expect(shown.last == .failed("No app to insert into"))
+        #expect(shown.last == .failed("No app to insert into. Copied, paste with ⌘V"))
+        #expect(target.copied == ["cria um hook"])
     }
 
     @Test func aMissingPermissionToReadTheFocusSaysWhy() async {
         target.focusError = UserError("Allow Saywright to control Ghostty")
         hold()
         await engine.finishProcessing()
-        #expect(shown.last == .failed("Allow Saywright to control Ghostty"))
+        #expect(shown.last == .failed("Allow Saywright to control Ghostty. Copied, paste with ⌘V"))
     }
 
     @Test func aFailedInsertionSaysWhy() async {
         target.error = UserError("Ghostty refused the text")
         hold()
         await engine.finishProcessing()
-        #expect(shown.last == .failed("Ghostty refused the text"))
+        #expect(shown.last == .failed("Ghostty refused the text. Copied, paste with ⌘V"))
+        #expect(target.copied == ["cria um hook"])
     }
 
     // MARK: Rewriting

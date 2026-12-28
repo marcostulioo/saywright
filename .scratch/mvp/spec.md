@@ -32,7 +32,7 @@ Short speech goes in as it was heard. Long speech becomes a structured prompt. N
 - **Vocabulary**: Repository Names plus the Personal Dictionary.
 - **Repository Names**: file names, symbols and the branch of the repository open in the focused terminal.
 - **Personal Dictionary**: terms the User registers, with their common mistakes.
-- **Target**: the terminal or app focused when the text is ready.
+- **Target**: the terminal or app focused when the Dictation started.
 
 ## User Stories
 
@@ -43,7 +43,7 @@ Short speech goes in as it was heard. Long speech becomes a structured prompt. N
 3. As the User, I want Esc to cancel a Dictation while it records or processes, so that nothing I regret is inserted.
 4. As the User, I want Esc not to reach the terminal during a Dictation, so that canceling does not interrupt a running agent.
 5. As the User, I want Esc to work normally the rest of the time, so that Saywright never gets in the way.
-6. As the User, I want pressing another key while holding Shift+fn to cancel the Dictation and still do its usual job, so that existing shortcuts keep working.
+6. As the User, I want pressing another key within two seconds of holding Shift+fn to cancel the Dictation and still do its usual job, so that existing shortcuts keep working.
 7. As the User, I want to change the key, so that I can avoid conflicts or use a keyboard without fn.
 8. As the User, I want recording to start as soon as I press the key, so that my first word is not cut.
 9. As the User, I want a Dictation with no speech to insert nothing, so that silence never becomes invented text.
@@ -143,7 +143,7 @@ Short speech goes in as it was heard. Long speech becomes a structured prompt. N
   holding    + key up, under 0.3 s    -> locked
   holding    + key up, 0.3 s or more  -> processing
   locked     + key down, then up      -> processing
-  holding    + another key            -> idle   (canceled, key passed on)
+  holding    + another key            -> idle   (canceled, key passed on; ignored after 2 seconds)
   holding | locked | processing + Esc -> idle   (canceled, Esc consumed)
   processing + inserted or failed     -> idle
   ```
@@ -183,7 +183,7 @@ Short speech goes in as it was heard. Long speech becomes a structured prompt. N
 
 Checked on 2026-12-26. Typeless documentation could not be read.
 
-- **Destination:** superwhisper and Handy insert at whatever is focused when the text is ready.
+- **Destination:** superwhisper and Handy insert at whatever is focused when the text is ready. Saywright inserts where the Dictation started, because an app that comes to the front would swallow the text.
 - **Long text:** no review window was found in either, and both insert the original text when the AI step fails.
 - **Esc:** superwhisper cancels with it, and Wispr Flow withholds it from other apps only during dictation.
 

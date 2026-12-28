@@ -12,6 +12,7 @@ Good prompts are long, and typing them is slow. Raw speech is fast but makes a b
 
 - **Hold Shift + fn to talk, release to insert.** Tap it to keep recording hands-free, and tap again to stop. To change it, press the shortcut you want under **Dictation Key › Record Shortcut** in the menu.
 - **Short speech goes in at once, long speech is organized.** Above 250 characters, about 45 words, an LLM cleans the text up, and in Claude Code or Codex organizes it by what it is: a task gets its goal, context, requirements and constraints; a problem gets its details, what was tried and what is suspected; questions, lists of requests and plain feedback have formats of their own. No detail may be lost. Shorter text needs no LLM and never leaves the Mac. Press Tab while recording to choose.
+- **The text goes to where you started talking.** Another app may come to the front meanwhile: a Ghostty terminal gets the text behind it, and other apps are brought back first. If that fails, the text is left on the clipboard.
 - **It knows your project.** Branch, file and symbol names from the repository open in the focused Ghostty terminal are used to fix what was misheard. A personal dictionary covers the rest.
 - **Long prompts stay readable.** Claude Code collapses long pastes into `[Pasted text]`. Saywright sends one line at a time, so you can read and edit the prompt before sending it.
 - **It never presses Enter, and never loses what you said.** A terminal running anything else gets one line, because a line break can run a command there. If the LLM is slow or offline, the text goes in as it was heard. The last 7 days are in the menu.
@@ -146,6 +147,7 @@ On an M5 with 16 GB, with other programs running:
 - **"Offline" has to be a type, not a check.** An early version sent text to OpenRouter when the local server's address was empty. Now the settings hold one server or the other, and a local one has no way to become remote.
 - **The speech server is tied to the app by a pipe.** The kernel closes it when the app ends, even in a crash, so 730 MB are not left in memory.
 - **Knowing what runs in the terminal.** Ghostty tells the folder and title of a terminal, but not its program. Saywright looks for `claude` or `codex` in the foreground of a terminal in that folder, and uses the title when two terminals share it. In doubt, it sends one line.
+- **What was said must survive.** The text used to go to whatever was in front when it was ready, so an app that appeared at the wrong moment swallowed it. Now the destination is fixed when the key goes down, and a key touched after two seconds of speech no longer cancels it.
 - **The microphone opens on its own queue.** The key listener makes every key press on the Mac wait for the app, and a Bluetooth headset can take over a second to open. The indicator appears only when it is recording.
 - **No review window.** The CLI prompt is already a place to read and edit.
 - **Codex is not checked yet.** Its limit for collapsing pastes comes from its source code.

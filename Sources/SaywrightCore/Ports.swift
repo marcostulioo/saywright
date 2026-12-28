@@ -62,7 +62,7 @@ public enum RewriteMode: String, Sendable {
     func vocabulary(for folder: URL?) async -> Vocabulary
 }
 
-/// Where the text goes: whatever is focused when it is ready.
+/// Where the text goes: whatever was focused when the Dictation started.
 public struct Focus: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
         /// Claude Code or Codex in a terminal. They keep line breaks, but collapse long pastes.
@@ -85,7 +85,11 @@ public struct Focus: Equatable, Sendable {
 @MainActor public protocol Target: AnyObject {
     /// What has the focus now; nil when nothing can receive text.
     func focus() throws -> Focus?
+    /// The same place as it is now, whatever is in front; nil when it was closed.
+    func refreshed(_ focus: Focus) throws -> Focus?
     func insert(_ part: String, into focus: Focus) async throws
+    /// Leaves a text that could not be inserted where the User can paste it.
+    func copy(_ text: String)
 }
 
 /// What the voice indicator shows.

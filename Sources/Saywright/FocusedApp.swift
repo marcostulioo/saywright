@@ -2,17 +2,22 @@ import AppKit
 import Carbon
 import SaywrightCore
 
-/// Inserts into whatever is focused: Ghostty through its automation API, anything else by pasting.
+/// Inserts into Ghostty through its automation API, which works behind other apps too, and into anything else by pasting.
 @MainActor final class FocusedApp: Target {
     nonisolated static let ghostty = "com.mitchellh.ghostty"
     private let frontmost: () -> (id: String, process: pid_t)?
+    private let processOf: (String) -> pid_t?
+    private let bringToFront: (String) -> Void
     private let terminal: any TerminalControl
     private let processes: (pid_t) -> [TerminalProcess]
     private let paste: (String) async throws -> Void
 
-    init(frontmost: @escaping () -> (id: String, process: pid_t)?, terminal: any TerminalControl,
+    init(frontmost: @escaping () -> (id: String, process: pid_t)?, processOf: @escaping (String) -> pid_t?,
+         bringToFront: @escaping (String) -> Void, terminal: any TerminalControl,
          processes: @escaping (pid_t) -> [TerminalProcess], paste: @escaping (String) async throws -> Void) {
         self.frontmost = frontmost
+        self.processOf = processOf
+        self.bringToFront = bringToFront
         self.terminal = terminal
         self.processes = processes
         self.paste = paste
@@ -21,8 +26,14 @@ import SaywrightCore
     convenience init() {
         let clipboard = ClipboardPaste()
         self.init(frontmost: {
-            // A program started from a plain file has no bundle identifier.
-            NSWorkspace.shared.frontmostApplication.map { ($0.bundleIdentifier ?? "process \($0.processIdentifier)", $0.processIdentifier) }
+            NSWorkspace.shared.frontmostApplication.map { ($0.targetID, $0.processIdentifier) }
+        }, processOf: { id in
+            NSWorkspace.shared.runningApplications.first { $0.targetID == id }?.processIdentifier
+        }, bringToFront: { id in
+            guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.targetID == id }) else { return }
+            // macOS may ignore `activate` from an app that is not active itself; the Accessibility permission allows this.
+            AXUIElementSetAttributeValue(AXUIElementCreateApplication(app.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+            app.activate()
         }, terminal: GhosttyScript(), processes: terminalProcesses, paste: clipboard.paste)
     }
 
@@ -31,9 +42,7 @@ import SaywrightCore
         guard app.id == Self.ghostty else { return Focus(id: app.id, kind: .app) }
         do {
             let focused = try terminal.focused()
-            let isAgent = isCodingAgent(in: realPath(focused.folder), title: focused.title, among: processes(app.process))
-            return Focus(id: focused.id, kind: isAgent ? .agent : .terminal,
-                         folder: focused.folder.isEmpty ? nil : URL(filePath: focused.folder))
+            return describe(focused.id, folder: focused.folder, title: focused.title, in: app.process)
         } catch let failure as ScriptFailure {
             if let error = failure.userError { throw error }
             // An old Ghostty, or one with its automation turned off, can still be pasted into.
@@ -41,8 +50,40 @@ import SaywrightCore
         }
     }
 
+    private func describe(_ id: String, folder: String, title: String, in process: pid_t) -> Focus {
+        let isAgent = isCodingAgent(in: realPath(folder), title: title, among: processes(process))
+        return Focus(id: id, kind: isAgent ? .agent : .terminal, folder: folder.isEmpty ? nil : URL(filePath: folder))
+    }
+
+    func refreshed(_ focus: Focus) throws -> Focus? {
+        guard focus.kind != .app, focus.id != Self.ghostty else { return processOf(focus.id) == nil ? nil : focus }
+        guard let process = processOf(Self.ghostty) else { return nil }
+        do {
+            let now = try terminal.terminal(focus.id)
+            return describe(focus.id, folder: now.folder, title: now.title, in: process)
+        } catch let failure as ScriptFailure {
+            if failure.isMissing { return nil }
+            throw failure.userError ?? UserError("Ghostty did not answer")
+        }
+    }
+
+    func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// Pastes only into the app the text is for: in another one it would be lost, or worse, sent.
+    private func paste(_ text: String, into id: String) async throws {
+        if frontmost()?.id != id {
+            bringToFront(id)
+            for _ in 0..<50 where frontmost()?.id != id { try await Task.sleep(for: .milliseconds(20)) }
+            guard frontmost()?.id == id else { throw UserError("Another app is in front") }
+        }
+        try await paste(text)
+    }
+
     func insert(_ part: String, into focus: Focus) async throws {
-        guard focus.kind != .app, focus.id != Self.ghostty else { return try await paste(part) }
+        guard focus.kind != .app, focus.id != Self.ghostty else { return try await paste(part, into: focus.id) }
         do {
             try terminal.send(part, to: focus.id)
         } catch let failure as ScriptFailure {
@@ -53,11 +94,20 @@ import SaywrightCore
 
 @MainActor protocol TerminalControl {
     func focused() throws -> (id: String, folder: String, title: String)
+    func terminal(_ id: String) throws -> (folder: String, title: String)
     func send(_ text: String, to id: String) throws
+}
+
+private extension NSRunningApplication {
+    /// A program started from a plain file has no bundle identifier.
+    var targetID: String { bundleIdentifier ?? "process \(processIdentifier)" }
 }
 
 struct ScriptFailure: Error {
     let code: Int?
+
+    /// The terminal was closed.
+    var isMissing: Bool { code == Int(errAENoSuchObject) || code == Int(errAEIllegalIndex) }
 
     /// What only the User can solve. Nil when pasting may still work.
     var userError: UserError? {
@@ -81,6 +131,14 @@ struct ScriptFailure: Error {
                 end tell
             end timeout
         end focusedterminal
+        on terminalwith(theid)
+            with timeout of 1 second
+                tell application id "\(FocusedApp.ghostty)"
+                    set t to first terminal whose id is theid
+                    return {working directory of t, name of t}
+                end tell
+            end timeout
+        end terminalwith
         on sendtext(theid, thetext)
             with timeout of 1 second
                 tell application id "\(FocusedApp.ghostty)" to input text thetext to (first terminal whose id is theid)
@@ -92,6 +150,11 @@ struct ScriptFailure: Error {
         let result = try call("focusedterminal", [])
         guard let id = result.atIndex(1)?.stringValue else { throw ScriptFailure(code: nil) }
         return (id, result.atIndex(2)?.stringValue ?? "", result.atIndex(3)?.stringValue ?? "")
+    }
+
+    func terminal(_ id: String) throws -> (folder: String, title: String) {
+        let result = try call("terminalwith", [id])
+        return (result.atIndex(1)?.stringValue ?? "", result.atIndex(2)?.stringValue ?? "")
     }
 
     func send(_ text: String, to id: String) throws {
