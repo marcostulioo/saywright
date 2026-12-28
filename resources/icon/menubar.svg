@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18" width="18" height="18">
+  <title>Saywright</title>
+  <!-- Template image: black on transparent. Bars are 8.5 x 3 pt and turn around (3.5, 14.5);
+       every straight edge falls on a whole pixel at 2x. -->
+  <g fill="#000">
+    <rect x="8" y="13" width="8.5" height="3" rx="1.5" transform="rotate(-90 3.5 14.5)"/>
+    <rect x="8" y="13" width="8.5" height="3" rx="1.5" transform="rotate(-45 3.5 14.5)"/>
+    <rect x="8" y="13" width="8.5" height="3" rx="1.5"/>
+  </g>
+</svg>

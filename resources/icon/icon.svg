@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Saywright</title>
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1E2433"/>
+      <stop offset="1" stop-color="#131722"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+  </defs>
+
+  <!-- macOS icon grid: 824 x 824 tile centered on a 1024 canvas, transparent margin -->
+  <rect x="112" y="120" width="800" height="812" rx="180" fill="#000" fill-opacity="0.35" filter="url(#shadow)"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#paper)"/>
+  <rect x="103" y="103" width="818" height="818" rx="182" fill="none" stroke="#B052FF" stroke-opacity="0.45" stroke-width="6"/>
+
+  <!-- One voice bar, caught three times as it lies down into a line of text.
+       Each bar is 360 x 104 and turns around the same point, (308, 716). -->
+  <rect x="428" y="664" width="360" height="104" rx="52" fill="#9320E2" transform="rotate(-90 308 716)"/>
+  <rect x="428" y="664" width="360" height="104" rx="52" fill="#A23BF1" transform="rotate(-45 308 716)"/>
+  <rect x="428" y="664" width="360" height="104" rx="52" fill="#B052FF"/>
+</svg>

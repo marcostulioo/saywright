@@ -19,12 +19,20 @@ import ServiceManagement
     }
 
     func install() {
-        statusItem.button?.image = NSImage(systemSymbolName: "text.bubble", accessibilityDescription: "Saywright")
+        statusItem.button?.image = Self.icon
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.delegate = self
         statusItem.menu = menu
         installEditShortcuts()
+    }
+
+    /// The system symbol is for `swift run`, which has no app bundle.
+    private static var icon: NSImage? {
+        let logo = Bundle.main.url(forResource: "menubar", withExtension: "svg").flatMap(NSImage.init(contentsOf:))
+        logo?.isTemplate = true // black on a light menu bar, white on a dark one
+        logo?.accessibilityDescription = "Saywright"
+        return logo ?? NSImage(systemSymbolName: "text.bubble", accessibilityDescription: "Saywright")
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {

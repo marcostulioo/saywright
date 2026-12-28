@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <title>Saywright</title>
+  <!-- Drawn on the 16 px grid for the 16 and 32 px sizes: bigger tile, thicker bars, lighter purples, no shadow. -->
+  <rect x="1" y="1" width="14" height="14" rx="3.25" fill="#171C29"/>
+  <rect x="1.25" y="1.25" width="13.5" height="13.5" rx="3" fill="none" stroke="#B052FF" stroke-opacity="0.45" stroke-width="0.5"/>
+  <rect x="8" y="10" width="5" height="2" rx="1" fill="#9320E2" transform="rotate(-90 5 11)"/>
+  <rect x="8" y="10" width="5" height="2" rx="1" fill="#A23BF1" transform="rotate(-45 5 11)"/>
+  <rect x="8" y="10" width="5" height="2" rx="1" fill="#B052FF"/>
+</svg>

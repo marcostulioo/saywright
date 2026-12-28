@@ -15,7 +15,7 @@ The User speaks Brazilian Portuguese mixed with English terms, which is where ex
 
 ## Solution
 
-Saywright is a macOS menu bar app. The User holds Shift+fn, speaks, and releases. A small voice indicator at the bottom center of the screen shows that it is listening. The speech is transcribed on the Mac, rewritten by an open-weight LLM, and typed into the prompt of the focused CLI, where the User reads it and presses Enter.
+Saywright is a macOS menu bar app. The User holds Shift+fn, speaks, and releases. A small voice indicator at the bottom center of the screen shows that it is listening. The speech is transcribed on the Mac, rewritten by an open-weight LLM, and typed into the prompt of the CLI where the Dictation started, where the User reads it and presses Enter.
 
 Short speech goes in as it was heard. Long speech becomes a structured prompt. Names from the open repository and a personal dictionary help get technical terms right. Audio never leaves the Mac, and if the LLM fails the User still gets the original text.
 
@@ -82,14 +82,14 @@ Short speech goes in as it was heard. Long speech becomes a structured prompt. N
 30. As the User, I want the text to appear in the prompt of the focused Claude Code or Codex, so that I do not paste anything.
 31. As the User, I want long text to appear in full instead of as `[Pasted text]`, so that I can review it in the prompt.
 32. As the User, I want Saywright never to press Enter, so that I always decide what the agent runs.
-33. As the User, I want the text to go where my cursor is when it is ready, so that it behaves like other dictation tools.
+33. As the User, I want the text to go to where I started talking, so that an app that comes to the front does not swallow it.
 34. As the User, I want to dictate into other apps too, so that one tool covers everything.
 35. As the User, I want my clipboard restored after a paste, so that I do not lose what I copied.
 
 ### Not losing anything
 
 36. As the User, I want the Original Text inserted when there is no network or the LLM is slow, so that I can keep working.
-37. As the User, I want text that could not be inserted kept in the history, so that I can copy it.
+37. As the User, I want text that could not be inserted kept in the history and on the clipboard, so that I can paste it.
 38. As the User, I want to see the last 7 days of Dictations with Original and Final Text, so that I can recover or compare them.
 39. As the User, I want to copy either text from the history, so that I can reuse it.
 
@@ -123,7 +123,7 @@ Short speech goes in as it was heard. Long speech becomes a structured prompt. N
   - *Rewriter*: Original Text, mode and allowed Vocabulary in, Final Text out.
   - *Target*: reports the focused app and folder, and inserts text.
   - *Key listener*, *microphone*, *history store* and *clock*.
-- **App shell**: menu bar item, voice indicator, settings and permissions. It stays thin and has no rules of its own.
+- **App shell**: icon, menu bar item, voice indicator, settings and permissions. It stays thin and has no rules of its own.
 
 ### Stack
 
@@ -157,7 +157,7 @@ Short speech goes in as it was heard. Long speech becomes a structured prompt. N
 
 ### Rewriting
 
-- An open-weight model through Groq, whose free plan is enough for personal use, or through OpenRouter, restricted in code to endpoints with zero data retention. The model is chosen by evals.
+- An open-weight model through Groq, whose free plan is enough for personal use, or through OpenRouter, restricted in code to endpoints with zero data retention. The evals chose Qwen 3.8 27B over gpt-oss-120b.
 - The offline mode uses an OpenAI-compatible server on this Mac. Any other address must be local.
 - Up to 250 characters the Original Text goes in without an LLM. Above that is Structured in Claude Code and Codex, and Clean in other apps. The limit is a first guess to tune with use. Tab while recording chooses the mode for that Dictation.
 - Output is Portuguese. The dictated text is data to rewrite, never an instruction to follow.
@@ -253,7 +253,7 @@ The 16 lines took 2.15 s, but the prototype starts one process per line. Called 
 
 ### Still open in task 1
 
-- **Shift+fn:** the probe is built but has not run. It needs the User to grant Accessibility and press the keys.
+- **Shift+fn:** works, confirmed by the User in daily use.
 - **Codex insertion:** not tested. Codex 0.180.0 is waiting for the User's approval in a macOS dialog.
 
 ### Risks
