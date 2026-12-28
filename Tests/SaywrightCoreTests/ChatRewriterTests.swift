@@ -112,12 +112,12 @@ import Testing
         #expect(remote.timeLimit(for: .structured) > remote.timeLimit(for: .clean))
     }
 
-    @Test func structuringAsksForTheFourSections() async throws {
+    @Test func structuringHasAFormatForEachKindOfMessage() async throws {
         let http = Self.answer("Objetivo: oi")
         _ = try await rewriter(http).rewrite("oi", mode: .structured, names: [])
         let messages = try #require(try sentBody(http)["messages"] as? [[String: String]])
         let instructions = messages[0]["content", default: ""]
-        for section in ["Objetivo", "Contexto", "Requisitos", "Restrições"] { #expect(instructions.contains(section)) }
+        for section in ["Objetivo", "Contexto", "Requisitos", "Restrições", "Problema", "Esperado", "Já tentado", "Pergunta", "Opções"] { #expect(instructions.contains(section)) }
     }
 
     @Test func aStructuredTextMayAddItsHeadings() async throws {
@@ -169,6 +169,16 @@ import Testing
 
     @Test func aServerThatDoesNotSayWhyItStoppedIsTrusted() async throws {
         #expect(try await rewriter(Self.answer("Roda os testes.", finish: nil)).rewrite("roda os testes", mode: .clean, names: []) == "Roda os testes.")
+    }
+
+    /// Organizing must not lose details. What goes in then is all that was said.
+    @Test func losingMoreThanHalfOfALongDictationIsRefusedWhenStructuring() async throws {
+        let said = (1...100).map { "palavra\($0)" }.joined(separator: " ")
+        func answer(_ words: Int) -> FakeHTTP { Self.answer((1...words).map { "palavra\($0)" }.joined(separator: " ")) }
+        await #expect(throws: UserError("The LLM changed too much")) {
+            try await rewriter(answer(49)).rewrite(said, mode: .structured, names: [])
+        }
+        _ = try await rewriter(answer(50)).rewrite(said, mode: .structured, names: [])
     }
 
     @Test func aShortDictationMayLoseMostOfItsWords() async throws {

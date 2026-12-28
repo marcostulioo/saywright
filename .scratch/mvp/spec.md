@@ -61,7 +61,7 @@ Short speech goes in as it was heard. Long speech becomes a structured prompt. N
 
 16. As the User, I want fillers, repetitions and self-corrections removed, so that the prompt says what I meant.
 17. As the User, I want the prompt in Portuguese with technical terms in English as I said them, so that I can check it quickly.
-18. As the User, I want long speech organized into Objetivo, Contexto, Requisitos and Restrições, so that the agent understands it.
+18. As the User, I want long speech organized by what it is (a task, a problem, a question, several requests or plain text) without losing any detail, so that the agent understands it.
 19. As the User, I want empty sections left out, so that the prompt has no padding.
 20. As the User, I want short speech left unstructured, so that a simple request stays simple.
 21. As the User, I want a shortcut that forces the other mode, so that I decide when the automatic choice is wrong.

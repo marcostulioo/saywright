@@ -11,7 +11,7 @@ Good prompts are long, and typing them is slow. Raw speech is fast but makes a b
 ## What it does
 
 - **Hold Shift + fn to talk, release to insert.** Tap it to keep recording hands-free, and tap again to stop. The key can be changed.
-- **Short speech goes in at once, long speech is organized.** Above 250 characters, about 45 words, an LLM cleans the text up, and in Claude Code or Codex turns it into Objetivo, Contexto, Requisitos and Restrições. Shorter text needs no LLM and never leaves the Mac. Press Tab while recording to choose.
+- **Short speech goes in at once, long speech is organized.** Above 250 characters, about 45 words, an LLM cleans the text up, and in Claude Code or Codex organizes it by what it is: a task gets its goal, context, requirements and constraints; a problem gets its details, what was tried and what is suspected; questions, lists of requests and plain feedback have formats of their own. No detail may be lost. Shorter text needs no LLM and never leaves the Mac. Press Tab while recording to choose.
 - **It knows your project.** Branch, file and symbol names from the repository open in the focused Ghostty terminal are used to fix what was misheard. A personal dictionary covers the rest.
 - **Long prompts stay readable.** Claude Code collapses long pastes into `[Pasted text]`. Saywright sends one line at a time, so you can read and edit the prompt before sending it.
 - **It never presses Enter, and never loses what you said.** A terminal running anything else gets one line, because a line break can run a command there. If the LLM is slow or offline, the text goes in as it was heard. The last 7 days are in the menu.
@@ -121,7 +121,7 @@ With OpenRouter, only endpoints with zero data retention are used. It also count
 
 ```sh
 scripts/test.sh                                   # everything; uses the real Whisper if its model is installed
-scripts/eval-rewrite.sh                           # the LLM on fixed dictations; copy .env.example to .env and add a key; about 5 minutes on Groq
+scripts/eval-rewrite.sh                           # the LLM on fixed dictations; copy .env.example to .env and add a key; about 8 minutes on Groq
 ```
 
 Tests drive the engine through its public interface with fakes for the microphone, Whisper, the LLM and the clock, and check what the user would notice. The evals check that the LLM adds nothing, loses nothing, and does not answer a dictated question.
@@ -141,7 +141,7 @@ On an M5 with 16 GB, with other programs running:
 ## Decisions and learnings
 
 - **Collapsed pastes shaped the insertion.** A 16-line prompt pasted at once became `[Pasted text #1 +15 lines]` in Claude Code. The same text sent line by line stayed whole and readable.
-- **The LLM is not trusted.** An answer much longer or shorter than what was said is refused, and the original text goes in instead. This catches the usual failure of cleanup models, which is answering the dictated question. An answer that was cut off is refused too, or the last requirements would be lost without a sign.
+- **The LLM is not trusted.** An answer much longer or shorter than what was said is refused, and the original text goes in instead; when organizing, losing half of the words is already too much. This catches the usual failure of cleanup models, which is answering the dictated question. An answer that was cut off is refused too, or the last requirements would be lost without a sign.
 - **Names are matched by sound.** A repository has thousands of names, so only the few that sound like something in the dictation are offered to the LLM. That also keeps the rest private.
 - **"Offline" has to be a type, not a check.** An early version sent text to OpenRouter when the local server's address was empty. Now the settings hold one server or the other, and a local one has no way to become remote.
 - **The speech server is tied to the app by a pipe.** The kernel closes it when the app ends, even in a crash, so 730 MB are not left in memory.

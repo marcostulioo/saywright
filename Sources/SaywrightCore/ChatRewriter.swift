@@ -90,9 +90,9 @@ public struct LLMConfig: Equatable, Sendable {
     /// Short dictations can lose most of their words to a self-correction, so only long ones have a minimum.
     private static func isCleanup(_ final: String, of original: String, mode: RewriteMode) -> Bool {
         let before = original.wordCount, after = final.wordCount
-        // Four headings, and a goal that repeats part of the requirements.
-        let added = mode == .structured ? 20 : 8
-        return after <= before * 13 / 10 + added && (before < 25 || after >= before * 3 / 10)
+        // Structuring adds headings and a goal that repeats part of the requirements, and has to keep every detail.
+        let (added, kept) = mode == .structured ? (20, 5) : (8, 3)
+        return after <= before * 13 / 10 + added && (before < 25 || after >= before * kept / 10)
     }
 
     // MARK: Chat Completions

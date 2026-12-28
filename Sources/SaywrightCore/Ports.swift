@@ -41,7 +41,7 @@ public struct Recording: Equatable, Sendable {
 public enum RewriteMode: String, Sendable {
     /// Without fillers and mistakes, otherwise as it was said.
     case clean
-    /// Clean, and organized into goal, context, requirements and constraints.
+    /// Clean, and organized by what it is: a task, a problem, a question, several requests or plain text.
     case structured
 }
 

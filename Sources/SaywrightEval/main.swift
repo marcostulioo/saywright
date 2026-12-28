@@ -28,8 +28,8 @@ var passed = 0
 var times: [Double] = []
 print("# \(config.model) on \(file)\n\n| Case | Result | Time | Text |\n|---|---|---|---|")
 for test in cases {
-    // The free plan of Groq allows about four of these a minute.
-    if case .groq = server, !times.isEmpty { try await Task.sleep(for: .seconds(15)) }
+    // The free plan of Groq allows about three of these a minute.
+    if case .groq = server, !times.isEmpty { try await Task.sleep(for: .seconds(20)) }
     let start = ContinuousClock.now
     var problems: [String] = []
     var text = ""

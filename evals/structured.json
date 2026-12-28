@@ -69,7 +69,7 @@
     "name": "english",
     "said": "so we have a flaky test in the checkout suite it fails about one in ten runs I want you to find the root cause and fix it don't just add a retry and don't skip it",
     "must": [
-      "^Goal:",
+      "^(Problem|Goal):",
       "flaky",
       "root cause",
       "retry",
@@ -77,7 +77,119 @@
     ],
     "mustNot": [
       "Objetivo",
-      "Requisitos"
+      "Requisitos",
+      "Problema"
+    ]
+  },
+  {
+    "name": "problem",
+    "said": "então o login com o google parou de funcionar no safari no chrome funciona normal o usuário clica volta pra tela de login e não aparece erro nenhum começou na sexta quando a gente mudou o domínio pra app ponto loja ponto com eu já limpei os cookies e testei em aba anônima e deu na mesma talvez seja o same site do cookie investiga isso pra mim mas não muda nada em produção sem me avisar",
+    "must": [
+      "^Problema:",
+      "Safari",
+      "Chrome",
+      "sexta",
+      "app\\.loja\\.com",
+      "cookies",
+      "an[ôo]nima",
+      "(talvez|suspeita)",
+      "SameSite|same.?site",
+      "produção",
+      "avisar"
+    ],
+    "mustNot": [
+      "Objetivo:",
+      "\\*\\*",
+      "CORS",
+      "CSRF"
+    ]
+  },
+  {
+    "name": "question",
+    "said": "queria tua opinião numa coisa a gente precisa de fila pra mandar email e eu tô em dúvida entre usar o bullmq que já tem redis aqui ou o sqs que o time de infra prefere o volume é baixo uns dois mil por dia e o que mais importa pra mim é não perder mensagem e ser fácil de testar local o que você acha melhor",
+    "must": [
+      "^(Pergunta|Decisão):",
+      "BullMQ",
+      "Redis",
+      "SQS",
+      "infra",
+      "(dois mil|2\\.?000|2 mil)",
+      "perder",
+      "local"
+    ],
+    "mustNot": [
+      "Objetivo:",
+      "recomend",
+      "porque o BullMQ",
+      "\\*\\*"
+    ]
+  },
+  {
+    "name": "several-requests",
+    "said": "faz umas coisinhas pra mim sobe a versão do node pra vinte e dois no dockerfile e no ci depois remove o feature flag novo checkout que já tá cem por cento e renomeia a pasta utils pra lib mas essa última só se não quebrar os imports do pacote mobile",
+    "must": [
+      "1\\. ",
+      "2\\. ",
+      "3\\. ",
+      "22",
+      "Dockerfile",
+      "\\bCI\\b",
+      "checkout",
+      "100",
+      "lib",
+      "se não quebrar",
+      "mobile"
+    ],
+    "mustNot": [
+      "4\\. ",
+      "teste",
+      "\\*\\*"
+    ]
+  },
+  {
+    "name": "feedback",
+    "said": "olha eu usei a versão nova ontem o dia inteiro e gostei bastante a busca tá bem mais rápida o que me incomodou foi que o modal fecha quando eu clico fora e eu perdi um texto grande duas vezes e outra coisa o tema escuro ficou bonito mas o cinza dos textos secundários eu quase não consigo ler de noite",
+    "must": [
+      "ontem",
+      "rápida",
+      "modal",
+      "fora",
+      "duas vezes|2 vezes",
+      "escuro",
+      "cinza",
+      "noite"
+    ],
+    "mustNot": [
+      "^Objetivo:",
+      "Requisitos:",
+      "contraste",
+      "\\*\\*"
+    ]
+  },
+  {
+    "name": "dense-details",
+    "said": "preciso de um job que roda toda segunda às seis da manhã horário de brasília pega os pedidos com status pendente há mais de sete dias manda um email pro vendedor com cópia pro financeiro arroba loja ponto com mas pula os vendedores do plano free porque eles não têm suporte se o envio falhar tenta de novo até três vezes com intervalo de dez minutos e no fim grava quantos foram enviados na tabela job runs ah e prioriza os pedidos acima de mil reais acho que dá pra usar o cron que já existe em source jobs mas confirma antes",
+    "must": [
+      "segunda",
+      "(seis|6h|6:00|06:00|6 )",
+      "Brasília",
+      "pendente",
+      "(sete|7) dias",
+      "vendedor",
+      "financeiro@loja\\.com",
+      "free",
+      "suporte",
+      "(três|3) vezes",
+      "(dez|10) minutos",
+      "job.?runs",
+      "(mil reais|1\\.?000)",
+      "acho|talvez|parece",
+      "confirm"
+    ],
+    "mustNot": [
+      "\\*\\*",
+      "log de erro",
+      "teste"
     ]
   }
 ]
