@@ -63,7 +63,9 @@ public enum RewriteMode: String, Sendable {
 /// Where the text goes: whatever is focused when it is ready.
 public struct Focus: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
-        /// A terminal, where a CLI may collapse long pastes.
+        /// Claude Code or Codex in a terminal. They keep line breaks, but collapse long pastes.
+        case agent
+        /// A terminal with anything else in it, which may take a line break for Enter.
         case terminal
         case app
     }

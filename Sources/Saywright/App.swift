@@ -43,6 +43,7 @@ import SaywrightCore
         microphone.onStopped = { [engine] in engine.recordingStopped() }
         keys.filter.onEvent = { [engine] in engine.handle($0, at: $1) }
         AVCaptureDevice.requestAccess(for: .audio) { _ in }
+        Task.detached { await askToControlGhostty() }
         startListening()
     }
 

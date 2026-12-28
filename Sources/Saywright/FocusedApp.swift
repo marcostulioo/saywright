@@ -1,46 +1,97 @@
 import AppKit
-import Carbon.OpenScripting
+import Carbon
 import SaywrightCore
 
 /// Inserts into whatever is focused: Ghostty through its automation API, anything else by pasting.
 @MainActor final class FocusedApp: Target {
-    private static let ghostty = "com.mitchellh.ghostty"
-    private let terminal = GhosttyScript()
-    private let clipboard = ClipboardPaste()
+    nonisolated static let ghostty = "com.mitchellh.ghostty"
+    private let frontmost: () -> (id: String, process: pid_t)?
+    private let terminal: any TerminalControl
+    private let processes: (pid_t) -> [TerminalProcess]
+    private let paste: (String) async throws -> Void
+
+    init(frontmost: @escaping () -> (id: String, process: pid_t)?, terminal: any TerminalControl,
+         processes: @escaping (pid_t) -> [TerminalProcess], paste: @escaping (String) async throws -> Void) {
+        self.frontmost = frontmost
+        self.terminal = terminal
+        self.processes = processes
+        self.paste = paste
+    }
+
+    convenience init() {
+        let clipboard = ClipboardPaste()
+        self.init(frontmost: {
+            guard let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier else { return nil }
+            return (id, app.processIdentifier)
+        }, terminal: GhosttyScript(), processes: terminalProcesses, paste: clipboard.paste)
+    }
 
     func focus() throws -> Focus? {
-        guard let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier else { return nil }
-        guard id == Self.ghostty else { return Focus(id: id, kind: .app) }
-        let (terminalID, folder) = try terminal.focused()
-        return Focus(id: terminalID, kind: .terminal, folder: folder.isEmpty ? nil : URL(filePath: folder))
+        guard let app = frontmost() else { return nil }
+        guard app.id == Self.ghostty else { return Focus(id: app.id, kind: .app) }
+        do {
+            let focused = try terminal.focused()
+            let isAgent = isCodingAgent(in: realPath(focused.folder), title: focused.title, among: processes(app.process))
+            return Focus(id: focused.id, kind: isAgent ? .agent : .terminal,
+                         folder: focused.folder.isEmpty ? nil : URL(filePath: focused.folder))
+        } catch let failure as ScriptFailure {
+            if let error = failure.userError { throw error }
+            // An old Ghostty, or one with its automation turned off, can still be pasted into.
+            return Focus(id: app.id, kind: .terminal)
+        }
     }
 
     func insert(_ part: String, into focus: Focus) async throws {
-        switch focus.kind {
-        case .terminal: try terminal.send(part, to: focus.id)
-        case .app: try await clipboard.paste(part)
+        guard focus.kind != .app, focus.id != Self.ghostty else { return try await paste(part) }
+        do {
+            try terminal.send(part, to: focus.id)
+        } catch let failure as ScriptFailure {
+            throw failure.userError ?? UserError("Ghostty did not take the text")
+        }
+    }
+}
+
+@MainActor protocol TerminalControl {
+    func focused() throws -> (id: String, folder: String, title: String)
+    func send(_ text: String, to id: String) throws
+}
+
+struct ScriptFailure: Error {
+    let code: Int?
+
+    /// What only the User can solve. Nil when pasting may still work.
+    var userError: UserError? {
+        switch code {
+        case Int(errAEEventNotPermitted): UserError("Allow Saywright to control Ghostty in System Settings")
+        case Int(errAETimeout): UserError("Ghostty is not responding")
+        default: nil
         }
     }
 }
 
 /// Ghostty's AppleScript API, called in-process: starting `osascript` per line took over 100 ms each.
-@MainActor private final class GhosttyScript {
+/// It answers in milliseconds. The limit is for when it hangs, because the keyboard waits meanwhile.
+@MainActor private final class GhosttyScript: TerminalControl {
     private let script = NSAppleScript(source: """
         on focusedterminal()
-            tell application id "com.mitchellh.ghostty"
-                set t to focused terminal of selected tab of front window
-                return {id of t, working directory of t}
-            end tell
+            with timeout of 1 second
+                tell application id "\(FocusedApp.ghostty)"
+                    set t to focused terminal of selected tab of front window
+                    return {id of t, working directory of t, name of t}
+                end tell
+            end timeout
         end focusedterminal
         on sendtext(theid, thetext)
-            tell application id "com.mitchellh.ghostty" to input text thetext to (first terminal whose id is theid)
+            with timeout of 1 second
+                tell application id "\(FocusedApp.ghostty)" to input text thetext to (first terminal whose id is theid)
+            end timeout
         end sendtext
         """)
 
-    func focused() throws -> (id: String, folder: String) {
+    func focused() throws -> (id: String, folder: String, title: String) {
         let result = try call("focusedterminal", [])
-        guard let id = result.atIndex(1)?.stringValue else { throw UserError("No Ghostty terminal is focused") }
-        return (id, result.atIndex(2)?.stringValue ?? "")
+        guard let id = result.atIndex(1)?.stringValue else { throw ScriptFailure(code: nil) }
+        return (id, result.atIndex(2)?.stringValue ?? "", result.atIndex(3)?.stringValue ?? "")
     }
 
     func send(_ text: String, to id: String) throws {
@@ -57,16 +108,21 @@ import SaywrightCore
         event.setDescriptor(list, forKeyword: keyDirectObject)
         var failure: NSDictionary?
         guard let result = script?.executeAppleEvent(event, error: &failure), failure == nil else {
-            let notPermitted = failure?[NSAppleScript.errorNumber] as? Int == Int(errAEEventNotPermitted)
-            throw UserError(notPermitted ? "Allow Saywright to control Ghostty in System Settings" : "Ghostty did not take the text")
+            throw ScriptFailure(code: failure?[NSAppleScript.errorNumber] as? Int)
         }
         return result
     }
 }
 
+/// Asks for the permission to control Ghostty before it is needed. The dialog waits for an answer, and during
+/// a Dictation the keyboard would wait with it.
+nonisolated func askToControlGhostty() async {
+    guard var ghostty = NSAppleEventDescriptor(bundleIdentifier: FocusedApp.ghostty).aeDesc?.pointee else { return }
+    _ = AEDeterminePermissionToAutomateTarget(&ghostty, typeWildCard, typeWildCard, true)
+}
+
 /// Pastes with ⌘V and puts back what the User had copied.
 @MainActor final class ClipboardPaste {
-    private static let vKeyCode: CGKeyCode = 9
     /// Clipboard managers such as Maccy skip what is marked with this.
     private static let transient = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
 
@@ -106,12 +162,16 @@ import SaywrightCore
     }
 
     private static func pressCommandV() throws {
-        for isDown in [true, false] {
-            guard let event = CGEvent(keyboardEventSource: nil, virtualKey: vKeyCode, keyDown: isDown) else {
-                throw UserError("Could not paste")
-            }
+        for event in try commandV() { event.post(tap: .cghidEventTap) }
+    }
+
+    static func commandV() throws -> [CGEvent] {
+        let code = keyCode(typing: "v", in: currentKeyboardLayout()) ?? CGKeyCode(kVK_ANSI_V)
+        return try [true, false].map { isDown in
+            guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: isDown) else { throw UserError("Could not paste") }
             event.flags = .maskCommand
-            event.post(tap: .cghidEventTap)
+            event.setIntegerValueField(.eventSourceUserData, value: KeyListener.ownEvent)
+            return event
         }
     }
 }

@@ -92,10 +92,12 @@ import Testing
 }
 
 @MainActor final class FakeTarget: Target {
-    var current: Focus? = Focus(id: "t1", kind: .terminal)
+    var current: Focus? = Focus(id: "t1", kind: .agent)
     var parts: [(text: String, focus: String)] = []
     var error: Error?
-    var text: String { parts.map(\.text).joined() }
+    var inserted: String { parts.map(\.text).joined() }
+    /// Without the space that separates it from the next Dictation.
+    var text: String { inserted.hasSuffix(" ") ? String(inserted.dropLast()) : inserted }
     var focusError: Error?
     func focus() throws -> Focus? {
         if let focusError { throw focusError }

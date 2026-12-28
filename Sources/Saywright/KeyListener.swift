@@ -4,6 +4,8 @@ import SaywrightCore
 /// Watches the keyboard through an event tap. It must be an active one, because Esc has to be
 /// kept from the terminal during a Dictation; that needs the Accessibility permission.
 @MainActor final class KeyListener {
+    /// Marks the key presses that Saywright makes itself.
+    nonisolated static let ownEvent: Int64 = 0x5341_5957
     let filter: KeyFilter
     private var tap: CFMachPort?
 
@@ -25,6 +27,8 @@ import SaywrightCore
         let mask = types.reduce(CGEventMask(0)) { $0 | 1 << $1.rawValue }
         // The tap runs on the main run loop, so the callback is always on the main actor.
         let callback: CGEventTapCallBack = { _, type, event, context in
+            // Our own ⌘V is not the User's V, which may still be held down.
+            if event.getIntegerValueField(.eventSourceUserData) == KeyListener.ownEvent { return Unmanaged.passUnretained(event) }
             let listener = Unmanaged<KeyListener>.fromOpaque(context!).takeUnretainedValue()
             let raw: RawKey? = switch type {
             case .flagsChanged: .modifiers(flags: event.flags.rawValue)

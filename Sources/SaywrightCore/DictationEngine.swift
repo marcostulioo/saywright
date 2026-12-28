@@ -193,10 +193,10 @@ import Foundation
         return await vocabulary.value
     }
 
-    /// The sections are made for coding agents; an email or a chat message only needs cleaning.
+    /// The sections are made for coding agents; an email, a chat message or a shell command only needs cleaning.
     private func automaticMode(for text: String) -> RewriteMode {
-        let isTerminal = (try? target.focus())?.kind == .terminal
-        return isTerminal && text.wordCount > Self.mostCleanWords ? .structured : .clean
+        let isAgent = (try? target.focus())?.kind == .agent
+        return isAgent && text.wordCount > Self.mostCleanWords ? .structured : .clean
     }
 
     private func rewrite(_ original: String, mode: RewriteMode, names: [String]) async throws -> String {
@@ -220,7 +220,13 @@ import Foundation
 
     private func insert(_ text: String) async throws {
         guard let focus = try target.focus() else { throw UserError("No app to insert into") }
-        for part in focus.kind == .terminal ? terminalParts(of: text) : [text] {
+        // The space separates it from the next Dictation.
+        let parts = switch focus.kind {
+        case .agent: terminalParts(of: text + " ")
+        case .terminal: terminalParts(of: text.onOneLine + " ")
+        case .app: [text + " "]
+        }
+        for part in parts {
             try Task.checkCancellation()
             try await target.insert(part, into: focus)
         }
@@ -230,6 +236,9 @@ import Foundation
 private extension String {
     /// No space around it and at most one blank line in a row.
     var tidied: String {
-        trimmingCharacters(in: .whitespacesAndNewlines).replacing(/\n{3,}/, with: "\n\n")
+        // "\r\n" is one character in Swift.
+        String(trimmingCharacters(in: .whitespacesAndNewlines).map { $0.isNewline ? "\n" : $0 }).replacing(/\n{3,}/, with: "\n\n")
     }
+
+    var onOneLine: String { split(whereSeparator: \.isNewline).joined(separator: " ") }
 }

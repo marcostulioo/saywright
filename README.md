@@ -11,10 +11,10 @@ Good prompts are long, and typing them is slow. Raw speech is fast but makes a b
 ## What it does
 
 - **Hold Shift + fn to talk, release to insert.** Tap it to keep recording hands-free, and tap again to stop. The key can be changed.
-- **Short speech is cleaned, long speech is structured.** Above 60 words, a dictation into a terminal becomes Objetivo, Contexto, Requisitos and Restrições. Press Tab while recording to choose.
+- **Short speech is cleaned, long speech is structured.** Above 60 words, a dictation into Claude Code or Codex becomes Objetivo, Contexto, Requisitos and Restrições. Press Tab while recording to choose.
 - **It knows your project.** Branch, file and symbol names from the repository open in the focused Ghostty terminal are used to fix what was misheard. A personal dictionary covers the rest.
 - **Long prompts stay readable.** Claude Code collapses long pastes into `[Pasted text]`. Saywright sends one line at a time, so you can read and edit the prompt before sending it.
-- **It never presses Enter, and never loses what you said.** If the LLM is slow or offline, the text goes in as it was heard. The last 7 days are in the menu.
+- **It never presses Enter, and never loses what you said.** A terminal running anything else gets one line, because a line break can run a command there. If the LLM is slow or offline, the text goes in as it was heard. The last 7 days are in the menu.
 - **Audio never leaves the Mac** and is never written to disk.
 
 | While holding the key | |
@@ -58,7 +58,7 @@ The engine reaches the outside only through small protocols (`Recorder`, `Transc
 
 ## Install
 
-You need a Mac with Apple Silicon, macOS 26, the Command Line Tools (`xcode-select --install`) and [Homebrew](https://brew.sh).
+You need a Mac with Apple Silicon, macOS 26, [Ghostty](https://ghostty.org) 1.3 or later for the features that depend on the terminal, the Command Line Tools (`xcode-select --install`) and [Homebrew](https://brew.sh).
 
 ```sh
 brew install whisper.cpp
@@ -134,6 +134,7 @@ On an M5 with 16 GB, with other programs running:
 - **Names are matched by sound.** A repository has thousands of names, so only the few that sound like something in the dictation are offered to the LLM. That also keeps the rest private.
 - **"Offline" has to be a type, not a check.** An early version sent text to OpenRouter when the local server's address was empty. Now the settings hold one server or the other, and a local one has no way to become remote.
 - **The speech server is tied to the app by a pipe.** The kernel closes it when the app ends, even in a crash, so 730 MB are not left in memory.
+- **Knowing what runs in the terminal.** Ghostty tells the folder and title of a terminal, but not its program. Saywright looks for `claude` or `codex` in the foreground of a terminal in that folder, and uses the title when two terminals share it. In doubt, it sends one line.
 - **No review window.** The CLI prompt is already a place to read and edit.
 - **Codex is not checked yet.** Its limit for collapsing pastes comes from its source code.
 

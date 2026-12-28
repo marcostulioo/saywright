@@ -166,13 +166,16 @@ Short speech is only cleaned. Long speech becomes a structured prompt. Names fro
 ### Vocabulary
 
 - The working directory reported by Ghostty identifies the repository.
+- Terms of the Personal Dictionary go to the Rewriter only when they were said or sound like something that was.
 - Only the names most likely for a Dictation are used. The local transcriber may use them in any folder.
 - They go to the Rewriter only in folders the User allowed in the menu. None is allowed by default, so the public app shares nothing on its own; on the User's Mac, `~/Desktop/pessoal` is allowed.
 
 ### Insertion
 
 - In Ghostty, text goes through its automation API (`input text`). In other apps, through the clipboard and Cmd+V, restoring the clipboard afterwards.
-- Text is sent one line at a time. Claude Code collapses a paste over 800 characters or three lines and tells the model it was pasted. Codex collapses above 1,000 characters.
+- Line breaks go only to Claude Code or Codex, found by the program in the foreground of the terminal. Any other program gets one line, because without bracketed paste a line break is an Enter.
+- A space follows every text, so that the next Dictation is not glued to it.
+- There, text is sent one line at a time. Claude Code collapses a paste over 800 characters or three lines and tells the model it was pasted. Codex collapses above 1,000 characters.
 - The app sends the Apple events itself instead of starting a process per line.
 - There is no review window. The CLI prompt is where the User reads and edits.
 

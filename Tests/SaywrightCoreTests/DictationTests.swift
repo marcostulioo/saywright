@@ -74,7 +74,8 @@ import Testing
         await engine.finishProcessing()
         hold()
         await engine.finishProcessing()
-        #expect(target.text == "cria um hookcria um hook")
+        #expect(target.inserted == "cria um hook cria um hook ", "or the two would be glued together")
+        #expect(history.entries.map(\.final) == ["cria um hook", "cria um hook"])
     }
 
     // MARK: Canceling
@@ -149,13 +150,23 @@ import Testing
     @Test func theTextGoesToWhatIsFocusedWhenItIsReady() async {
         transcriber.gate.close()
         hold()
-        target.current = Focus(id: "t2", kind: .terminal)
+        target.current = Focus(id: "t2", kind: .agent)
         transcriber.gate.open()
         await engine.finishProcessing()
         #expect(target.parts.map(\.focus) == ["t2"])
     }
 
-    @Test func aTerminalGetsLongTextInSmallParts() async {
+    /// Without bracketed paste, as in an old bash over ssh, every line break is an Enter.
+    @Test(arguments: ["Objetivo: um\n\nRequisitos:\n- dois\n- três", "Objetivo: um\r\n\r\nRequisitos:\r\n- dois\r- três"])
+    func anUnknownProgramInATerminalNeverGetsALineBreak(text: String) async {
+        target.current = Focus(id: "t1", kind: .terminal)
+        transcriber.result = .success(text)
+        hold()
+        await engine.finishProcessing()
+        #expect(target.text == "Objetivo: um Requisitos: - dois - três")
+    }
+
+    @Test func aCodingAgentGetsLongTextInSmallParts() async {
         let text = "Objetivo: um\n\nRequisitos:\n- dois\n- três"
         transcriber.result = .success(text)
         hold()
@@ -171,6 +182,13 @@ import Testing
         #expect(target.text == "um\n\ndois")
     }
 
+    @Test func windowsLineBreaksBecomeUsualOnes() async {
+        transcriber.result = .success("um\r\n\r\n\r\ndois\rtrês")
+        hold()
+        await engine.finishProcessing()
+        #expect(target.text == "um\n\ndois\ntrês")
+    }
+
     @Test func extraBlankLinesFromTheLLMAreRemovedToo() async {
         rewriter.isSetUp = true
         rewriter.result = .success("um\n\n\n\ndois")
@@ -184,7 +202,7 @@ import Testing
         transcriber.result = .success("um\ndois\ntrês")
         hold()
         await engine.finishProcessing()
-        #expect(target.parts.map(\.text) == ["um\ndois\ntrês"])
+        #expect(target.parts.map(\.text) == ["um\ndois\ntrês "])
     }
 
     // MARK: Failing
@@ -321,7 +339,7 @@ import Testing
 
     @Test func theVocabularyComesFromTheFolderWhereTheDictationStarted() async {
         let folder = URL(filePath: "/projects/shop")
-        target.current = Focus(id: "t1", kind: .terminal, folder: folder)
+        target.current = Focus(id: "t1", kind: .agent, folder: folder)
         vocabulary.result = Vocabulary(dictionary: [DictionaryTerm(term: "Vitest", mistakes: [])])
         hold()
         await engine.finishProcessing()
@@ -412,8 +430,8 @@ import Testing
         #expect(shown.last == .inserted)
     }
 
-    @Test func otherAppsGetLongSpeechCleanedUnlessAsked() async {
-        target.current = Focus(id: "mail", kind: .app)
+    @Test(arguments: [Focus.Kind.app, .terminal]) func onlyCodingAgentsGetSectionsUnasked(kind: Focus.Kind) async {
+        target.current = Focus(id: "mail", kind: kind)
         await dictate(words: 100)
         await dictate(words: 100, pressing: 1)
         #expect(rewriter.modes == [.clean, .structured])
