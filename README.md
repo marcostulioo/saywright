@@ -6,7 +6,7 @@ Good prompts are long, and typing them is slow. Raw speech is fast but makes a b
 
 ![The voice indicator while recording, locked, in structured mode, processing, inserted and failed](docs/images/voice-indicator.png)
 
-> **Status:** early. The core is covered by tests, and the numbers below say what was measured. The LLM evals and the choice of speech model with real voice recordings have not been run yet.
+> **Status:** early. The core is covered by tests, and the numbers below say what was measured. The LLM passes its 24 evals, about 0.5 s for a cleanup and 0.8 s to organize a long dictation. The choice of speech model with real voice recordings has not been made yet.
 
 ## What it does
 
@@ -150,7 +150,7 @@ On an M5 with 16 GB, with other programs running:
 - **No review window.** The CLI prompt is already a place to read and edit.
 - **Codex is not checked yet.** Its limit for collapsing pastes comes from its source code.
 
-**Next:** run the evals, compare Whisper with Parakeet and Qwen3-ASR on real recordings, and measure the whole path from key release to text.
+**Next:** compare Whisper with Parakeet and Qwen3-ASR on real recordings, and measure the whole path from key release to text.
 
 ## License
 
