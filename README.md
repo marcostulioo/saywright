@@ -17,6 +17,8 @@ Good prompts are long, and typing them is slow. Raw speech is fast but makes a b
 - **It never presses Enter, and never loses what you said.** A terminal running anything else gets one line, because a line break can run a command there. If the LLM is slow or offline, the text goes in as it was heard. The last 7 days are in the menu.
 - **Audio never leaves the Mac** and is never written to disk.
 
+In Ghostty, Saywright knows which program and which project are in front of you. In other terminals and apps the text is cleaned and pasted at once: no project names, and sections only if you press Tab.
+
 | While holding the key | |
 |---|---|
 | Esc | Cancel. The terminal does not get the key press, so a running agent is not interrupted |
@@ -88,6 +90,7 @@ If fn opens the emoji picker, set **System Settings › Keyboard › Press 🌐 
 
 ```
 Vitest: vai teste, vitas
+npm run test:watch: npm run test watch
 useEffect: use efect
 me@example.com: my email
 ```
@@ -110,7 +113,7 @@ OpenRouter also counts endpoints that keep text for safety review as eligible, u
 
 ```sh
 scripts/test.sh                                   # everything; uses the real Whisper if its model is installed
-OPENROUTER_API_KEY=… scripts/eval-rewrite.sh      # the LLM on fixed dictations
+scripts/eval-rewrite.sh                           # the LLM on fixed dictations; copy .env.example to .env and add a key
 ```
 
 Tests drive the engine through its public interface with fakes for the microphone, Whisper, the LLM and the clock, and check what the user would notice. The evals check that the LLM adds nothing, loses nothing, and does not answer a dictated question.

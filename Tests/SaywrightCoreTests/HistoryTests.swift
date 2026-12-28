@@ -38,6 +38,15 @@ import Testing
         #expect(try !String(contentsOf: file, encoding: .utf8).contains("segredo"))
     }
 
+    /// The app can stay open for weeks without a Dictation.
+    @Test func oldEntriesLeaveTheFileWhileTheAppKeepsRunning() throws {
+        let history = open()
+        history.add(original: "segredo", final: "segredo")
+        now.date += 8 * 86_400
+        history.removeExpired()
+        #expect(try !String(contentsOf: file, encoding: .utf8).contains("segredo"))
+    }
+
     @Test func entriesLeaveWhileTheAppKeepsRunning() {
         let history = open()
         history.add(original: "velho", final: "velho")

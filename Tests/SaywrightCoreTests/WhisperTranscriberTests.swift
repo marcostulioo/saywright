@@ -52,7 +52,7 @@ final class TestClock: Clock, Sendable {
     }
 
     /// Waits for `sleepers` to be sleeping, moves time, and lets what woke up run.
-    @MainActor func advance(by duration: Swift.Duration, sleepers: Int = 1) async {
+    @MainActor func advance(by duration: Swift.Duration, sleepers: Int = 1, yields: Int = 50) async {
         for _ in 0..<1000 where sleeping < sleepers { await Task.yield() }
         let due = state.withLock { s -> [Sleeper] in
             s.now = s.now.advanced(by: duration)
@@ -62,7 +62,7 @@ final class TestClock: Clock, Sendable {
             return due
         }
         due.forEach { $0.wake.resume() }
-        for _ in 0..<50 { await Task.yield() }
+        for _ in 0..<yields { await Task.yield() }
     }
 }
 
@@ -194,6 +194,14 @@ final class FakeHTTP: Sendable {
         await clock.advance(by: .seconds(599))
         _ = try await whisper.transcribe(recording, hints: [])
         await clock.advance(by: .seconds(599))
+        #expect(server.stops == 0)
+    }
+
+    @Test func aDictationInTheMomentTheIdleTimeEndsIsTranscribed() async throws {
+        let whisper = transcriber(FakeHTTP(.success((200, #"{"text": "oi"}"#))))
+        _ = try await whisper.transcribe(recording, hints: [])
+        await clock.advance(by: .seconds(600), yields: 0) // it wakes up, but its turn has not come yet
+        _ = try await whisper.transcribe(recording, hints: [])
         #expect(server.stops == 0)
     }
 

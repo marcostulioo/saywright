@@ -124,11 +124,16 @@ import ServiceManagement
     }
 
     private var llmItem: NSMenuItem {
-        submenu("Cleanup", [
+        let remove = ActionItem("Remove API Key") { [settings] in
+            do { try settings.setAPIKey("") } catch { NSAlert(error: error).runModal() }
+        }
+        remove.isEnabled = settings.hasAPIKey
+        return submenu("Cleanup", [
             ActionItem("OpenRouter, no data retention", isOn: !settings.usesLocalLLM) { [settings] in settings.usesLocalLLM = false },
             ActionItem("Local server, fully offline", isOn: settings.usesLocalLLM) { [settings] in settings.usesLocalLLM = true },
             .separator(),
             ActionItem("OpenRouter API Key…") { [weak self] in self?.askForAPIKey() },
+            remove,
             ActionItem("Local Server…") { [weak self] in self?.askForLocalServer() },
         ])
     }
@@ -187,7 +192,8 @@ import ServiceManagement
             return
         }
         settings.localAddress = typed
-        settings.localModel = model.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = model.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        settings.localModel = name.isEmpty ? Settings.defaultLocalModel : name
         settings.usesLocalLLM = true
     }
 

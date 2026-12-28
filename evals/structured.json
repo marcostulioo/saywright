@@ -53,7 +53,7 @@
   },
   {
     "name": "correction-inside",
-    "said": "coloca o timeout em dez segundos não em trinta segundos e tenta de novo três vezes se der erro de rede só de rede erro quatrocentos não tenta",
+    "said": "coloca o timeout em dez segundos não espera em trinta segundos e tenta de novo três vezes se der erro de rede só de rede erro quatrocentos não tenta",
     "must": [
       "(trinta|30) segundos",
       "(três|3) vezes",

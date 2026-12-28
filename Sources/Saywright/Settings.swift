@@ -6,6 +6,7 @@ import Security
 @MainActor final class Settings {
     /// Open weights, and served without data retention by fast providers. Provisional until the evals pick one.
     static let openRouterModel = "openai/gpt-oss-120b"
+    static let defaultLocalModel = "qwen3.5:4b"
 
     private let defaults = UserDefaults.standard
     /// Read once: every read of the Keychain can ask the User.
@@ -43,7 +44,7 @@ import Security
     }
 
     var localModel: String {
-        get { defaults.string(forKey: "localModel") ?? "qwen3.5:4b" }
+        get { defaults.string(forKey: "localModel") ?? Self.defaultLocalModel }
         set { defaults.set(newValue, forKey: "localModel") }
     }
 
@@ -84,10 +85,13 @@ private enum Keychain {
 
     /// An empty key removes it.
     static func write(_ key: String) throws {
-        SecItemDelete(item as CFDictionary)
-        guard !key.isEmpty else { return }
-        let status = SecItemAdd(item.merging([kSecValueData: Data(key.utf8)]) { $1 } as CFDictionary, nil)
-        guard status == errSecSuccess else { throw UserError("The Keychain refused the key (\(status))") }
+        let value = [kSecValueData: Data(key.utf8)]
+        // Changed in place, so that the old key is not lost if the new one is refused.
+        var status = key.isEmpty ? SecItemDelete(item as CFDictionary) : SecItemUpdate(item as CFDictionary, value as CFDictionary)
+        if status == errSecItemNotFound {
+            status = key.isEmpty ? errSecSuccess : SecItemAdd(item.merging(value) { $1 } as CFDictionary, nil)
+        }
+        guard status == errSecSuccess else { throw UserError("The Keychain refused the change (\(status))") }
     }
 }
 

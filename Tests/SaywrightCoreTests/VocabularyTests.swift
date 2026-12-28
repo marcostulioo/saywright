@@ -20,6 +20,15 @@ struct VocabularyTests {
         ])
     }
 
+    @Test func aTermCanHaveAColon() {
+        #expect(parseDictionary("npm run test:watch: npm run test watch\nhttp://localhost:3000: my local\nnpm run build:app\nVitest:") == [
+            DictionaryTerm(term: "npm run test:watch", mistakes: ["npm run test watch"]),
+            DictionaryTerm(term: "http://localhost:3000", mistakes: ["my local"]),
+            DictionaryTerm(term: "npm run build:app", mistakes: []),
+            DictionaryTerm(term: "Vitest", mistakes: []),
+        ])
+    }
+
     // MARK: Mistakes
 
     let vocabulary = Vocabulary(dictionary: [
@@ -149,8 +158,8 @@ struct VocabularyTests {
         #expect(process.terminationStatus == 0)
     }
 
-    func source(shared: [String] = []) -> ProjectVocabulary {
-        ProjectVocabulary(dictionaryFile: dictionary, sharedFolders: { shared.map { root.appending(path: $0) } })
+    func source(shared: [String] = [], home: String = "elsewhere") -> ProjectVocabulary {
+        ProjectVocabulary(dictionaryFile: dictionary, home: root.appending(path: home), sharedFolders: { shared.map { root.appending(path: $0) } })
     }
 
     @Test func aRepositoryGivesItsBranchFilesAndSymbols() async {
@@ -212,6 +221,11 @@ struct VocabularyTests {
         for folder in [root, nil] {
             #expect(await source().vocabulary(for: folder) == Vocabulary(dictionary: [DictionaryTerm(term: "Vitest", mistakes: ["vitas"])]))
         }
+    }
+
+    /// Some keep their settings in a repository at the home folder. Its names would be those of personal files.
+    @Test(arguments: ["work/shop", "work/shop/src"]) func aRepositoryAroundTheHomeFolderIsNotAProject(home: String) async {
+        #expect(await source(home: home).vocabulary(for: repository.appending(path: "src")).repositoryNames.isEmpty)
     }
 
     @Test func changesToTheDictionaryApplyAtOnce() async throws {

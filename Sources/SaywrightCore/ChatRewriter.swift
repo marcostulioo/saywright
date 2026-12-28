@@ -70,7 +70,7 @@ public struct LLMConfig: Equatable, Sendable {
         // Some local servers give no reason.
         guard ["stop", nil].contains(answer?.finish_reason) else { throw UserError("The LLM's answer was cut off") }
         let final = (answer?.message.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard final.isEmpty || Self.isCleanup(final, of: original) else { throw UserError("The LLM changed too much") }
+        guard final.isEmpty || Self.isCleanup(final, of: original, mode: mode) else { throw UserError("The LLM changed too much") }
         return final
     }
 
@@ -84,9 +84,11 @@ public struct LLMConfig: Equatable, Sendable {
 
     /// Cleaning up removes words and adds almost none besides headings. Anything else is an answer or a summary.
     /// Short dictations can lose most of their words to a self-correction, so only long ones have a minimum.
-    private static func isCleanup(_ final: String, of original: String) -> Bool {
+    private static func isCleanup(_ final: String, of original: String, mode: RewriteMode) -> Bool {
         let before = original.wordCount, after = final.wordCount
-        return after <= before * 13 / 10 + 8 && (before < 25 || after >= before * 3 / 10)
+        // Four headings, and a goal that repeats part of the requirements.
+        let added = mode == .structured ? 20 : 8
+        return after <= before * 13 / 10 + added && (before < 25 || after >= before * 3 / 10)
     }
 
     // MARK: Chat Completions
@@ -142,5 +144,6 @@ public struct LLMConfig: Equatable, Sendable {
 }
 
 extension String {
-    var wordCount: Int { split(whereSeparator: \.isWhitespace).count }
+    /// The dash of a list is not a word.
+    var wordCount: Int { split(whereSeparator: \.isWhitespace).count { $0.contains { $0.isLetter || $0.isNumber } } }
 }

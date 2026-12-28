@@ -103,6 +103,14 @@ import Testing
         #expect(try await rewriter(Self.answer(final)).rewrite(said, mode: .structured, names: []) == final)
     }
 
+    /// Headings, dashes and a goal in other words are part of the job.
+    @Test func manyShortItemsAreNotTooMuch() async throws {
+        let said = (1...30).map { "item\($0)" }.joined(separator: " ")
+        let final = "Objetivo: deixar o login pronto para a próxima versão.\n\nContexto:\n- item1 item2\n\nRequisitos:\n"
+            + stride(from: 3, to: 30, by: 2).map { "- item\($0) item\($0 + 1)" }.joined(separator: "\n") + "\n\nRestrições:\n- Nenhuma."
+        #expect(try await rewriter(Self.answer(final)).rewrite(said, mode: .structured, names: []) == final)
+    }
+
     @Test(arguments: [(401, "The API key was refused"), (402, "OpenRouter is out of credits"), (429, "The LLM is busy"), (500, "The LLM failed (HTTP 500)")])
     func serverErrorsAreExplained(status: Int, message: String) async {
         await #expect(throws: UserError(message)) { try await rewriter(FakeHTTP(.success((status, "{}")))).rewrite("oi", mode: .clean, names: []) }

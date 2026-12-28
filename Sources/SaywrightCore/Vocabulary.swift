@@ -14,7 +14,8 @@ public struct DictionaryTerm: Equatable, Sendable {
 /// Reads the Personal Dictionary: one `term: mistake, mistake` per line, `#` for comments.
 public func parseDictionary(_ text: String) -> [DictionaryTerm] {
     text.split(whereSeparator: \.isNewline).compactMap { line in
-        let parts = line.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+        // A colon with something right after it belongs to the term, as in "test:watch" or an address.
+        let parts = line.split(separator: /:(?:\s+|$)/, maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
         guard let term = parts.first, !term.isEmpty, !term.hasPrefix("#") else { return nil }
         let mistakes = parts.count < 2 ? [] : parts[1].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         return DictionaryTerm(term: term, mistakes: mistakes.filter { !$0.isEmpty })

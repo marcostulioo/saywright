@@ -38,7 +38,7 @@ import SaywrightCore
         microphone.deviceID = { [settings] in settings.microphoneID }
         engine.onIndicator = { [indicator, sounds, settings] in
             indicator.show($0)
-            if settings.playsSounds { sounds.play(for: $0) }
+            sounds.play(for: $0, isOn: settings.playsSounds)
         }
         microphone.onStopped = { [engine] in engine.recordingStopped() }
         keys.onLost = { [engine] in engine.recordingStopped() }
@@ -60,6 +60,7 @@ import SaywrightCore
             while true {
                 try await Task.sleep(for: .seconds(1), tolerance: .seconds(1))
                 keys.start()
+                history.removeExpired()
             }
         }
     }

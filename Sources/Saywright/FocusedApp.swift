@@ -21,8 +21,8 @@ import SaywrightCore
     convenience init() {
         let clipboard = ClipboardPaste()
         self.init(frontmost: {
-            guard let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier else { return nil }
-            return (id, app.processIdentifier)
+            // A program started from a plain file has no bundle identifier.
+            NSWorkspace.shared.frontmostApplication.map { ($0.bundleIdentifier ?? "process \($0.processIdentifier)", $0.processIdentifier) }
         }, terminal: GhosttyScript(), processes: terminalProcesses, paste: clipboard.paste)
     }
 

@@ -39,6 +39,9 @@ for test in cases {
     }
     let seconds = (ContinuousClock.now - start) / .seconds(1)
     times.append(seconds)
+    // The app would have given up and inserted what it heard.
+    let limit = rewriter.timeLimit(for: mode) / .seconds(1)
+    if seconds > limit { problems.append("over the limit of \(Int(limit)) s") }
     if problems.isEmpty { passed += 1 }
     let result = problems.isEmpty ? "pass" : problems.joined(separator: ", ")
     print("| \(test.name) | \(result) | \(String(format: "%.2f s", seconds)) | \(text.replacing("\n", with: "<br>")) |")

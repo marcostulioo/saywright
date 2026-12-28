@@ -70,6 +70,8 @@ public enum SpokenLanguage: String, CaseIterable, Sendable {
         guard transcribing == 0 else { return }
         idle = Task { [clock, idleTimeout] in
             do { try await clock.sleep(for: idleTimeout) } catch { return }
+            // A Dictation may have started after the sleep ended and before this runs.
+            guard !Task.isCancelled else { return }
             server.stop()
         }
     }

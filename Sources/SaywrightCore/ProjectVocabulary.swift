@@ -3,17 +3,20 @@ import Foundation
 /// The Personal Dictionary plus the names of the repository the User is in.
 @MainActor public final class ProjectVocabulary: VocabularySource {
     private let dictionaryFile: URL
+    private let home: URL
     private let sharedFolders: () -> [URL]
 
-    /// Only repositories inside `sharedFolders` may have their names sent to the LLM.
-    public init(dictionaryFile: URL, sharedFolders: @escaping () -> [URL]) {
+    /// A repository at `home` or around it keeps settings, and is not a project: listing it would read every
+    /// personal file. Only repositories inside `sharedFolders` may have their names sent to the LLM.
+    public init(dictionaryFile: URL, home: URL = .homeDirectory, sharedFolders: @escaping () -> [URL]) {
         self.dictionaryFile = dictionaryFile
+        self.home = home
         self.sharedFolders = sharedFolders
     }
 
     public func vocabulary(for folder: URL?) async -> Vocabulary {
         let dictionary = parseDictionary((try? String(contentsOf: dictionaryFile, encoding: .utf8)) ?? "")
-        guard let folder, let repository = await Repository.containing(folder) else { return Vocabulary(dictionary: dictionary) }
+        guard let folder, let repository = await Repository.containing(folder), !home.isInside(repository.root) else { return Vocabulary(dictionary: dictionary) }
         let isShared = sharedFolders().contains { repository.root.isInside($0) }
         return Vocabulary(dictionary: dictionary, repositoryNames: await repository.names(), mayShareRepositoryNames: isShared)
     }

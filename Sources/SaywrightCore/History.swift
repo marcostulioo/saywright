@@ -24,11 +24,16 @@ public struct HistoryEntry: Codable, Equatable, Identifiable, Sendable {
         self.now = now
         guard let file, let data = try? Data(contentsOf: file) else { return }
         saved = (try? JSONDecoder().decode([HistoryEntry].self, from: data)) ?? []
-        if entries.count != saved.count { replace(with: entries) }
+        removeExpired()
     }
 
     public func add(original: String, final: String) {
         replace(with: [HistoryEntry(id: UUID(), date: now(), original: original, final: final)] + entries)
+    }
+
+    /// Expired entries are never shown, but they stay in the file until something changes it.
+    public func removeExpired() {
+        if entries.count != saved.count { replace(with: entries) }
     }
 
     public func clear() { replace(with: []) }
