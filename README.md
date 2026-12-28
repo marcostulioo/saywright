@@ -97,8 +97,9 @@ me@example.com: my email
 | Data | Where it goes |
 |---|---|
 | Audio | Stays in memory on your Mac, and is dropped after transcription. If that fails, it is kept until you retry it, dictate something else or quit |
-| What you said, as text | To OpenRouter, only to endpoints with zero data retention, or to your local server |
-| Names of files and symbols | To the LLM only from folders you allowed in the menu. None by default |
+| What you said, as text | To OpenRouter, only to endpoints with zero data retention, or to your local server. Redirects are refused, so a local server cannot pass it on that way |
+| Names of files and symbols | Used on your Mac to hear them right, so one that you say is in the text. Others that only sound like it go to the LLM from folders you allowed in the menu. None by default |
+| Personal dictionary | Only the terms that you said, or that sound like something you said |
 | File contents | Read on your Mac to find names, and never sent |
 | History | A file only you can read, for 7 days |
 | API key | The Keychain |
@@ -129,7 +130,7 @@ On an M5 with 16 GB, with other programs running:
 ## Decisions and learnings
 
 - **Collapsed pastes shaped the insertion.** A 16-line prompt pasted at once became `[Pasted text #1 +15 lines]` in Claude Code. The same text sent line by line stayed whole and readable.
-- **The LLM is not trusted.** An answer much longer or shorter than what was said is refused, and the original text goes in instead. This catches the usual failure of cleanup models, which is answering the dictated question.
+- **The LLM is not trusted.** An answer much longer or shorter than what was said is refused, and the original text goes in instead. This catches the usual failure of cleanup models, which is answering the dictated question. An answer that was cut off is refused too, or the last requirements would be lost without a sign.
 - **Names are matched by sound.** A repository has thousands of names, so only the few that sound like something in the dictation are offered to the LLM. That also keeps the rest private.
 - **"Offline" has to be a type, not a check.** An early version sent text to OpenRouter when the local server's address was empty. Now the settings hold one server or the other, and a local one has no way to become remote.
 - **The speech server is tied to the app by a pipe.** The kernel closes it when the app ends, even in a crash, so 730 MB are not left in memory.

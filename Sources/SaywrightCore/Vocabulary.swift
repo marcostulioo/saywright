@@ -57,10 +57,14 @@ public struct Vocabulary: Equatable, Sendable {
         guard plain.utf16.count == text.utf16.count else { return text }
         // All are looked for in what was said, the longest first, so that a correction is never corrected again.
         let mistakes = dictionary.flatMap { term in term.mistakes.map { (mistake: $0, term: term.term) } }
+        // "next" is a mistake for "Next.js", but not inside a "Next.js" that was heard right.
+        let right = dictionary.flatMap { Self.ranges(of: $0.term, in: plain) }
         var fixes: [(range: NSRange, term: String)] = []
         for (mistake, term) in mistakes.sorted(by: { $0.mistake.count > $1.mistake.count }) {
-            for range in Self.ranges(of: mistake, in: plain) where !fixes.contains(where: { NSIntersectionRange($0.range, range).length > 0 }) {
-                fixes.append((range, term))
+            for range in Self.ranges(of: mistake, in: plain) {
+                let isFixed = fixes.contains { NSIntersectionRange($0.range, range).length > 0 }
+                let isPartOfATerm = right.contains { $0.length > range.length && NSIntersectionRange($0, range) == range }
+                if !isFixed, !isPartOfATerm { fixes.append((range, term)) }
             }
         }
         let result = NSMutableString(string: text)
@@ -77,14 +81,18 @@ public struct Vocabulary: Equatable, Sendable {
         return pattern.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)).map(\.range)
     }
 
-    /// What the LLM may see: the dictionary, and the few repository names that sound like something in the text.
+    /// What the LLM may see: only what is in the text or sounds like something in it. The rest of the dictionary
+    /// can be as private as the rest of the repository.
     func shareableNames(for text: String) -> [String] {
-        let terms = dictionary.prefix(Self.mostTerms).map(\.term)
-        guard mayShareRepositoryNames else { return terms }
-        return terms + namesSounding(like: text)
+        let terms = dictionary.map(\.term)
+        let said = terms.filter { !Self.ranges(of: $0, in: text.folding(options: .diacriticInsensitive, locale: nil)).isEmpty }
+        let similar = Self.names(in: terms.filter { !said.contains($0) }, soundingLike: text)
+        let shared = mayShareRepositoryNames ? Self.names(in: repositoryNames, soundingLike: text) : []
+        return Array((said + similar).prefix(Self.mostTerms) + shared.prefix(Self.mostNames))
     }
 
-    private func namesSounding(like text: String) -> [String] {
+    /// The most similar first.
+    private static func names(in names: [String], soundingLike text: String) -> [String] {
         let words = text.split { !$0.isLetter && !$0.isNumber }.flatMap { spokenWords(in: String($0)) }
         // What was heard, by number of words and then by length, so each name meets only what could match it.
         var heard: [Int: [Int: [Sound]]] = [:]
@@ -96,7 +104,7 @@ public struct Vocabulary: Equatable, Sendable {
             return sounds
         }
         var found: [(name: String, difference: Double)] = []
-        for name in repositoryNames {
+        for name in names {
             let spoken = spokenWords(in: name.withoutFileExtension)
             guard !spoken.isEmpty else { continue }
             let sound = Sound(spoken.joined())
@@ -112,7 +120,7 @@ public struct Vocabulary: Equatable, Sendable {
             }
             if let best { found.append((name, best)) }
         }
-        return found.sorted { ($0.difference, $1.name.count) < ($1.difference, $0.name.count) }.prefix(Self.mostNames).map(\.name)
+        return found.sorted { ($0.difference, $1.name.count) < ($1.difference, $0.name.count) }.map(\.name)
     }
 }
 

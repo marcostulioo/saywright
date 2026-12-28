@@ -39,6 +39,19 @@ struct VocabularyTests {
         #expect(vocabulary.corrected(said) == expected)
     }
 
+    @Test(arguments: [
+        ("Atualiza o Next.js agora", "Atualiza o Next.js agora"),
+        ("Atualiza o next agora", "Atualiza o Next.js agora"),
+        ("Atualiza o next.js e o nextjs", "Atualiza o Next.js e o Next.js"),
+        ("abre o README.md", "abre o README.md"),
+        ("usa Node.js no node", "usa Node.js no Node.js"),
+        ("arruma o js do Next.js", "arruma o JavaScript do Next.js"),
+    ])
+    func aMistakeInsideATermHeardRightIsNotOne(said: String, expected: String) {
+        let vocabulary = Vocabulary(dictionary: parseDictionary("Next.js: next, nextjs, next.js\nREADME.md: readme\nNode.js: node\nJavaScript: js"))
+        #expect(vocabulary.corrected(said) == expected)
+    }
+
     @Test func aCorrectionIsNotCorrectedAgain() {
         let vocabulary = Vocabulary(dictionary: [
             DictionaryTerm(term: "código", mistakes: ["code"]),
@@ -81,6 +94,15 @@ struct VocabularyTests {
     @Test func repositoryNamesStayOnTheMacUnlessAllowed() {
         let vocabulary = Vocabulary(dictionary: [DictionaryTerm(term: "Vitest", mistakes: [])], repositoryNames: names)
         #expect(vocabulary.shareableNames(for: "use auth token no vitest") == ["Vitest"])
+    }
+
+    /// The dictionary may hold an email address or the names of clients.
+    @Test func onlyTheDictionaryTermsThatWereSaidAreShared() {
+        let vocabulary = Vocabulary(dictionary: parseDictionary("me@example.com: my email\nAcmeClient: acme\nVitest\nC++"))
+        #expect(vocabulary.shareableNames(for: "roda os testes") == [])
+        #expect(vocabulary.shareableNames(for: "roda o vitesti") == ["Vitest"])
+        #expect(vocabulary.shareableNames(for: "compila o C++ de novo") == ["C++"])
+        #expect(vocabulary.shareableNames(for: "manda para me@example.com") == ["me@example.com"])
     }
 
     // MARK: Hints for the speech model

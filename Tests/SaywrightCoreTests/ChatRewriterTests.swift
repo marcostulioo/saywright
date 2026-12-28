@@ -4,8 +4,9 @@ import Testing
 
 @MainActor struct ChatRewriterTests {
     static let local = LLMConfig.Server.local(address: "http://localhost:11434/v1")
-    static func answer(_ text: String) -> FakeHTTP {
-        let body = try! JSONSerialization.data(withJSONObject: ["choices": [["message": ["content": text]]]])
+    static func answer(_ text: String, finish: String? = "stop") -> FakeHTTP {
+        let choice: [String: Any] = ["message": ["content": text], "finish_reason": finish ?? NSNull()]
+        let body = try! JSONSerialization.data(withJSONObject: ["choices": [choice]])
         return FakeHTTP(.success((200, String(decoding: body, as: UTF8.self))))
     }
 
@@ -126,6 +127,17 @@ import Testing
         await #expect(throws: UserError("The LLM changed too much")) {
             try await rewriter(Self.answer("Validar email.")).rewrite(said, mode: .clean, names: [])
         }
+    }
+
+    /// What is missing from it would be lost without a sign.
+    @Test(arguments: ["length", "content_filter", "error"]) func anAnswerThatWasCutOffIsRefused(finish: String) async {
+        await #expect(throws: UserError("The LLM's answer was cut off")) {
+            try await rewriter(Self.answer("Roda os", finish: finish)).rewrite("roda os testes", mode: .clean, names: [])
+        }
+    }
+
+    @Test func aServerThatDoesNotSayWhyItStoppedIsTrusted() async throws {
+        #expect(try await rewriter(Self.answer("Roda os testes.", finish: nil)).rewrite("roda os testes", mode: .clean, names: []) == "Roda os testes.")
     }
 
     @Test func aShortDictationMayLoseMostOfItsWords() async throws {

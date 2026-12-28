@@ -16,9 +16,6 @@ public enum SpokenLanguage: String, CaseIterable, Sendable {
     case automatic = "auto"
 }
 
-/// Sends a request and returns the answer; `URLSession` outside the tests.
-public typealias HTTPTransport = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
-
 /// Transcribes with whisper-server on this Mac. The server starts on demand and leaves memory when idle.
 @MainActor public final class WhisperTranscriber: Transcriber {
     private let server: any SpeechServer

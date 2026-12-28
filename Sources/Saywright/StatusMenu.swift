@@ -136,7 +136,7 @@ import ServiceManagement
     private var vocabularyItem: NSMenuItem {
         let folders = settings.sharedFolders
         var items = [ActionItem("Edit Personal Dictionary…") { Self.openDictionary() }, .separator()]
-        items.append(info(folders.isEmpty ? "Project names never leave this Mac" : "Project names go to the LLM only from:"))
+        items.append(info(folders.isEmpty ? "Project names are sent only when you say them" : "Names similar to what you say are also sent from:"))
         items += folders.map { folder in
             let item = ActionItem((folder.path as NSString).abbreviatingWithTildeInPath, isOn: true) { [settings] in
                 settings.sharedFolders.removeAll { $0 == folder }
@@ -168,7 +168,7 @@ import ServiceManagement
     private func askForAPIKey() {
         let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
         field.placeholderString = settings.hasAPIKey ? "Saved. Type a new one to replace it" : "sk-or-…"
-        guard ask("OpenRouter API key", "It is stored in your Keychain. Only the text of your dictations is sent, never audio.", field) else { return }
+        guard ask("OpenRouter API key", "It is stored in your Keychain. What you say is sent as text, with the similar terms of your dictionary and shared folders. Audio is never sent.", field) else { return }
         let key = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return }
         do { try settings.setAPIKey(key) } catch { NSAlert(error: error).runModal() }

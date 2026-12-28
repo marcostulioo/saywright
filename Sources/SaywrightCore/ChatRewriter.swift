@@ -66,8 +66,10 @@ public struct LLMConfig: Equatable, Sendable {
         case 429: throw UserError("The LLM is busy")
         case let status: throw UserError("The LLM failed (HTTP \(status))")
         }
-        let answer = try? JSONDecoder().decode(Completion.self, from: data)
-        let final = (answer?.choices.first?.message.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let answer = (try? JSONDecoder().decode(Completion.self, from: data))?.choices.first
+        // Some local servers give no reason.
+        guard ["stop", nil].contains(answer?.finish_reason) else { throw UserError("The LLM's answer was cut off") }
+        let final = (answer?.message.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard final.isEmpty || Self.isCleanup(final, of: original) else { throw UserError("The LLM changed too much") }
         return final
     }
@@ -96,7 +98,10 @@ public struct LLMConfig: Equatable, Sendable {
 
     private struct Completion: Decodable {
         struct Answer: Decodable { let content: String? }
-        struct Choice: Decodable { let message: Answer }
+        struct Choice: Decodable {
+            let message: Answer
+            let finish_reason: String?
+        }
         let choices: [Choice]
     }
 

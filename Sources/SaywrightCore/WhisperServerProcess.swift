@@ -118,10 +118,3 @@ public enum AppFiles {
         return UInt16(bigEndian: address.sin_port)
     }
 }
-
-/// Real requests, for everything outside the tests.
-public let urlSessionTransport: HTTPTransport = { request in
-    let (data, response) = try await URLSession.shared.data(for: request)
-    guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-    return (data, response)
-}
