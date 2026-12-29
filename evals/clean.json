@@ -254,5 +254,24 @@
       "\\*\\*",
       "Objetivo"
     ]
+  },
+  {
+    "name": "english-email",
+    "said": "hi sarah um so about thursday's meeting i can't make it i have a doctor's appointment at three could we move it to friday no wait monday same time and uh could you send me the budget spreadsheet before that i'd like to read it first oh and tell tom the new logo looks great thanks alex",
+    "must": [
+      "Monday",
+      "three|3",
+      "spreadsheet",
+      "read it first",
+      "Tom",
+      "logo",
+      "Alex"
+    ],
+    "mustNot": [
+      "Friday",
+      "\\bum\\b",
+      "Subject",
+      "\\*\\*"
+    ]
   }
 ]

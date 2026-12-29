@@ -234,5 +234,26 @@
       "recomend",
       "esbuild"
     ]
+  },
+  {
+    "name": "english-correction",
+    "said": "okay so the export button on the reports page um it freezes the browser when there are more than five thousand rows so i want you to move the export to a web worker no actually do it on the server and email the user a link when it's ready keep the csv columns the same and uh don't add any new dependencies",
+    "must": [
+      "export",
+      "5,?000",
+      "server",
+      "link",
+      "CSV",
+      "dependenc"
+    ],
+    "mustNot": [
+      "Objetivo",
+      "Requisitos",
+      "\\bnão\\b",
+      "worker",
+      "\\bum\\b",
+      "test",
+      "\\*\\*"
+    ]
   }
 ]

@@ -83,7 +83,7 @@ public struct LLMConfig: Equatable, Sendable {
         guard ["stop", nil].contains(answer?.finish_reason) else { throw UserError("The LLM's answer was cut off") }
         let final = (answer?.message.content ?? "").withPlainCharacters.trimmingCharacters(in: .whitespacesAndNewlines)
         guard final.isEmpty || Self.isCleanup(final, of: original, mode: mode) else { throw UserError("The LLM changed too much") }
-        return mode == .structured && original.isEnglish ? RewritePrompt.withEnglishTitles(final) : final
+        return final
     }
 
     private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -147,10 +147,11 @@ public struct LLMConfig: Equatable, Sendable {
 
     private static func request(for original: String, mode: RewriteMode, names: [String], _ config: LLMConfig) throws -> URLRequest {
         guard let baseURL = config.baseURL else { throw UserError("The local server's address is not on this Mac") }
-        let examples = RewritePrompt.examples(for: mode).flatMap {
+        let isEnglish = original.isEnglish
+        let examples = RewritePrompt.examples(for: mode, isEnglish: isEnglish).flatMap {
             [Message(role: "user", content: RewritePrompt.mark($0, for: mode)), Message(role: "assistant", content: $1)]
         }
-        let messages = [Message(role: "system", content: RewritePrompt.instructions(for: mode) + RewritePrompt.offer(names))] + examples
+        let messages = [Message(role: "system", content: RewritePrompt.instructions(for: mode, isEnglish: isEnglish) + RewritePrompt.offer(names))] + examples
             + [Message(role: "user", content: RewritePrompt.mark(original, for: mode))]
         var request = URLRequest(url: baseURL.appending(path: "chat/completions"))
         request.httpMethod = "POST"

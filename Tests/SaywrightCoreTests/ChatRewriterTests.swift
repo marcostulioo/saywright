@@ -112,10 +112,10 @@ import Testing
     }
 
     /// An email or a chat message is not a prompt, and its speaker may not be talking about code.
-    @Test func onlyStructuringIsForCodingAgents() {
-        #expect(!RewritePrompt.instructions(for: .clean).contains("coding agent"))
-        #expect(RewritePrompt.instructions(for: .clean).contains("email"))
-        #expect(RewritePrompt.instructions(for: .structured).contains("coding agent"))
+    @Test(arguments: [true, false]) func onlyStructuringIsForCodingAgents(isEnglish: Bool) {
+        #expect(!RewritePrompt.instructions(for: .clean, isEnglish: isEnglish).contains("coding agent"))
+        #expect(RewritePrompt.instructions(for: .clean, isEnglish: isEnglish).contains("email"))
+        #expect(RewritePrompt.instructions(for: .structured, isEnglish: isEnglish).contains("coding agent"))
     }
 
     @Test func structuringHasAFormatForEachKindOfMessage() async throws {
@@ -217,19 +217,25 @@ import Testing
         #expect((body["reasoning_effort"] ?? (body["reasoning"] as? [String: Any])?["effort"]) as? String == "none")
     }
 
-    /// The model writes the titles of the examples, which are in Portuguese.
-    @Test func anEnglishDictationGetsEnglishTitles() async throws {
-        let said = "the checkout test is flaky it fails about one in ten runs find the root cause and do not just add a retry"
-        let answer = "Problema: the checkout test is flaky.\n\nDetalhes:\n- It fails about one in ten runs.\n\nPedido:\n- Find the root cause.\n\nRestrições:\n- Do not just add a retry."
-        let final = try await rewriter(Self.answer(answer)).rewrite(said, mode: .structured, names: [])
-        #expect(final == "Problem: the checkout test is flaky.\n\nDetails:\n- It fails about one in ten runs.\n\nRequest:\n- Find the root cause.\n\nConstraints:\n- Do not just add a retry.")
+    /// The model follows the language of the examples, whatever it is told: English came back in Portuguese.
+    @Test(arguments: [RewriteMode.clean, .structured]) func anEnglishDictationIsShownOnlyEnglish(mode: RewriteMode) async throws {
+        let http = Self.answer("")
+        _ = try await rewriter(http).rewrite("the checkout test is flaky and it fails about one in ten runs", mode: mode, names: [])
+        let messages = try #require(try sentBody(http)["messages"] as? [[String: String]])
+        #expect(messages.count > 4)
+        for message in messages {
+            let text = try #require(message["content"])
+            #expect(text.isEnglish)
+            #expect(text.firstMatch(of: /[ãõçáéíóúê]|Portuguese|Objetivo|Requisitos|Problema|Pedido|Para todos/) == nil)
+        }
     }
 
-    @Test func onlyTitlesAreTranslated() async throws {
-        let said = "the screen shows Problema: sem conexão when the network is off please translate it"
-        let answer = "Objetivo: translate the message shown when the network is off.\n\nContexto:\n- The screen shows \"Problema: sem conexão\"."
-        let final = try await rewriter(Self.answer(answer)).rewrite(said, mode: .structured, names: [])
-        #expect(final == "Goal: translate the message shown when the network is off.\n\nContext:\n- The screen shows \"Problema: sem conexão\".")
+    @Test func aPortugueseDictationIsShownPortuguese() async throws {
+        let http = Self.answer("")
+        _ = try await rewriter(http).rewrite("faz o deploy do backend no staging roda o build e o lint", mode: .structured, names: [])
+        let messages = try #require(try sentBody(http)["messages"] as? [[String: String]])
+        #expect(messages[0]["content"]?.contains("Objetivo: ") == true)
+        #expect(messages[2]["content"]?.hasPrefix("Objetivo: ") == true)
     }
 
     @Test func portugueseWithEnglishTermsKeepsItsTitles() async throws {
