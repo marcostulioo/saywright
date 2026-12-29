@@ -2,13 +2,15 @@
 
 # Saywright
 
-**Type with your voice in any app on macOS.** Hold a key, speak Portuguese mixed with English terms, and the text appears where your cursor is: an email, a chat, a document, a web page. A second key turns what you say into an organized prompt for Claude Code, Codex or any AI.
+**Type with your voice in any app on macOS.** Hold a key, speak Portuguese mixed with English terms, or just English, and the text appears where your cursor is: an email, a chat, a document, a web page. A second key turns what you say into an organized prompt for Claude Code, Codex or any AI.
 
 Speaking is faster than typing, but raw speech reads badly: it has fillers, corrections and no structure, and "useEffect" comes out as something else. Saywright transcribes on your Mac, cleans up long texts with an open-weight LLM, and types the result where you started talking. For prompts it goes further: it sorts what you said and, in a terminal, spells the names of your project right.
 
-![The voice indicator while recording, locked, in structured mode, processing, inserted and failed](docs/images/voice-indicator.png)
+![Demo: an email dictated with Shift + fn comes out clean, then a prompt dictated with Control + fn comes out organized into Problem, Request and Constraints](docs/images/demo.gif)
 
-> **Status:** early. The core is covered by tests, and the numbers below say what was measured. The LLM passes its 29 evals, about 0.5 s for a cleanup and 0.8 s to organize a long dictation. The choice of speech model with real voice recordings has not been made yet.
+*A simulation, with the speech sped up. Both final texts are what the LLM returned for these dictations, and the crossed-out words are what it left out.*
+
+> **Status:** early. The core is covered by tests, and the numbers below say what was measured. The LLM passes its 31 evals, about 0.5 s for a cleanup and 0.8 s to organize a long dictation. The choice of speech model with real voice recordings has not been made yet.
 
 ## Two keys
 
@@ -42,6 +44,11 @@ Requisitos:
 - **Long prompts stay readable.** Claude Code collapses long pastes into `[Pasted text]`. Saywright sends one line at a time, so you can read and edit the prompt before sending it.
 - **It never presses Enter, and never loses what you said.** A terminal running anything else gets one line, because a line break can run a command there. If the LLM is slow or offline, the text goes in as it was heard. The last 7 days are under **History** in the menu, where a click copies a text.
 - **Audio never leaves the Mac** and is never written to disk.
+- **Portuguese or English.** Pick one, or automatic, under **Language** in the menu. The text stays in the language you spoke.
+
+The voice indicator, at the bottom of the screen, shows what is going on:
+
+![The voice indicator while recording, locked, in structured mode, processing, inserted and failed](docs/images/voice-indicator.png)
 
 In Ghostty, Saywright knows which program and which project are in front of you. In other apps, browsers included, the text is pasted at once and without project names. Other terminals get one line, unless Claude Code or Codex is all that runs in them. The terminal inside an editor cannot be told from its text, so there a long text may bring line breaks.
 
@@ -148,7 +155,8 @@ With OpenRouter, only endpoints with zero data retention are used. It also count
 
 ```sh
 scripts/test.sh                                   # everything; uses the real Whisper if its model is installed
-scripts/eval-rewrite.sh                           # the LLM on fixed dictations; copy .env.example to .env and add a key; about 8 minutes on Groq
+scripts/eval-rewrite.sh                           # the LLM on fixed dictations; copy .env.example to .env and add a key; about 10 minutes on Groq
+docs/demo/render.sh                               # draws the GIF at the top again; needs Node 22, Chrome and gifsicle
 ```
 
 Tests drive the engine through its public interface with fakes for the microphone, Whisper, the LLM and the clock, and check what the user would notice. The evals check that the LLM adds nothing, loses nothing, and does not answer a dictated question.

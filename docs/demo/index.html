@@ -1,0 +1,95 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Saywright demo</title>
+<!-- A simulation of Saywright, drawn frame by frame by render.sh. The final texts are what the LLM returned for these
+     dictations: "english-email" and "english-correction" in evals/. Open this file in a browser to watch it. -->
+<style>
+  :root { --paper: #171c29; --voice: #b052ff; --deep: #820ad1; --ink: #f2f0f7; --quiet: #9a95ad; }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 880px; height: 560px; overflow: hidden; background: #241a35; color: var(--ink); font: 15px/1.45 system-ui, sans-serif; }
+  .window { position: absolute; left: 90px; top: 24px; width: 700px; height: 344px; border-radius: 12px; overflow: hidden; }
+  .bar { height: 34px; display: flex; align-items: center; justify-content: center; font-size: 13px; position: relative; }
+  .bar i { position: absolute; top: 11px; width: 12px; height: 12px; border-radius: 6px; }
+  .bar i:nth-child(1) { left: 14px; background: #ff5f57; } .bar i:nth-child(2) { left: 34px; background: #febc2e; } .bar i:nth-child(3) { left: 54px; background: #28c840; }
+  #mail { background: #fff; color: #1d1b24; } #mail .bar { background: #ebe8f0; color: #625d70; }
+  #mail .field { padding: 5px 24px; border-bottom: 1px solid #ebe8f0; font-size: 14px; } #mail .field b { font-weight: 400; color: #7b768a; display: inline-block; width: 64px; }
+  #mail .text { padding: 11px 24px; font-size: 14px; }
+  #terminal { background: #12101a; font: 14px/1.5 "SF Mono", ui-monospace, Menlo, monospace; } #terminal .bar { background: #2b2838; color: #bdb8cc; font-family: system-ui, sans-serif; }
+  #terminal .text { margin: 18px 20px; padding: 12px 14px 12px 34px; border: 1px solid #4b465c; border-radius: 8px; position: relative; }
+  #terminal .text::before { content: ">"; position: absolute; left: 14px; color: var(--quiet); }
+  .text { white-space: pre-wrap; } .cursor { display: inline-block; width: 2px; height: 1.15em; vertical-align: -.2em; background: currentColor; margin-right: -2px; }
+  #terminal .cursor { width: 8px; margin-right: -8px; }
+  #said { position: absolute; left: 90px; top: 384px; width: 700px; text-align: center; font-size: 16px; line-height: 1.5; color: var(--ink); }
+  #said .dropped { color: #9f97b5; text-decoration: line-through; text-decoration-color: #b052ffcc; text-decoration-thickness: 1.5px; }
+  #keys { position: absolute; left: 90px; bottom: 17px; display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--quiet); }
+  #keys kbd { font: 500 13px system-ui, sans-serif; color: var(--ink); background: #3a2d52; border-radius: 6px; padding: 5px 10px; box-shadow: 0 3px 0 #150e21; }
+  #keys.down kbd { background: var(--deep); box-shadow: none; transform: translateY(3px); }
+  #keys span { margin-left: 6px; }
+  #name { position: absolute; right: 90px; bottom: 21px; font-size: 13px; color: var(--quiet); }
+  #indicator { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); height: 36px; min-width: 48px; padding: 0 14px; display: flex; align-items: center; justify-content: center; gap: 10px;
+    background: var(--paper); border: 1px solid #5a3489; border-radius: 18px 18px 5px 18px; font: 500 12px ui-rounded, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #c5c6ca; }
+  .bars { display: flex; gap: 2.5px; align-items: center; height: 22px; } .bars b { width: 3px; border-radius: 2px; }
+  .lines { width: 38px; display: grid; gap: 4px; } .lines b { height: 3px; border-radius: 2px; background: var(--voice); }
+  [hidden] { display: none !important; }
+</style>
+<div class="window" id="mail"><div class="bar"><i></i><i></i><i></i>New message</div>
+  <div class="field"><b>To</b>Sarah</div><div class="field"><b>Subject</b>Thursday's meeting</div><div class="text"></div></div>
+<div class="window" id="terminal"><div class="bar"><i></i><i></i><i></i>claude · ~/code/shop</div><div class="text"></div></div>
+<div id="said"></div>
+<div id="keys"></div>
+<div id="indicator"></div>
+<div id="name"></div>
+<script>
+// What is between [ ] is what the LLM dropped.
+const scenes = [
+  { app: "mail", keys: ["shift", "fn"], name: "Speech key: any app", lineByLine: false, seconds: 20,
+    said: "hi sarah [um so] about thursday's meeting i can't make it i have a doctor's appointment at three could we move it to [friday no wait] monday same time [and uh] could you send me the budget spreadsheet before that i'd like to read it first oh and tell tom the new logo looks great thanks alex",
+    text: "Hi Sarah,\n\nAbout Thursday's meeting, I can't make it. I have a doctor's appointment at three. Could we move it to Monday, same time?\n\nCould you send me the budget spreadsheet before that? I'd like to read it first.\n\nOh, and tell Tom the new logo looks great.\n\nThanks,\nAlex" },
+  { app: "terminal", keys: ["control", "fn"], name: "Prompt key: organized for AI", lineByLine: true, seconds: 21,
+    said: "[okay so] the export button on the reports page [um it] freezes the browser when there are more than five thousand rows [so i want you to move the export to a web worker no actually] do it on the server and email the user a link when it's ready keep the csv columns the same [and uh] don't add any new dependencies",
+    text: "Problem: the export button on the reports page freezes the browser when there are more than 5,000 rows.\n\nRequest:\n- Do the export on the server.\n- Email the user a link when it's ready.\n\nConstraints:\n- Keep the CSV columns the same.\n- Don't add any new dependencies." },
+];
+const REST = 0.7, SPEAK = 6, THINK = 1.1, DONE = 1, READ = 4.2;
+const sceneLength = REST + SPEAK + THINK + READ;
+const duration = scenes.length * sceneLength;
+const $ = (id) => document.getElementById(id);
+const words = (said) => { let dropped = false; return said.split(" ").map((w) => { if (w[0] === "[") dropped = true; const word = { text: w.replace(/[[\]]/g, ""), dropped }; if (w.endsWith("]")) dropped = false; return word; }); };
+const level = (n) => 0.25 + 0.7 * Math.abs(Math.sin(n * 1.7) * Math.cos(n * 0.61 + 1));
+const mix = (k) => `rgb(${[[130, 176], [10, 82], [209, 255]].map(([a, b]) => Math.round(a + (b - a) * k)).join()})`;
+
+function indicator(scene, t) {
+  if (t < 0 || t > SPEAK + THINK + DONE) return "";
+  if (t < SPEAK) {
+    const n = Math.floor(t / 0.07);
+    const bars = Array.from({ length: 14 }, (_, i) => `<b style="height:${(3 + 19 * (n - 13 + i < 0 ? 0 : level(n - 13 + i)) ** 1.6).toFixed(1)}px;background:${mix(i / 14)}"></b>`).join("");
+    const time = `0:${String(Math.floor(t / SPEAK * scene.seconds)).padStart(2, "0")}`;
+    const list = `<svg width="13" height="11" stroke="#b052ff" stroke-width="1.5" stroke-linecap="round"><path d="M1 1.5h.01M1 5.5h.01M1 9.5h.01M4.500 1.5h7.500M4.500 5.5h7.500M4.500 9.5h7.500"/></svg>`;
+    return `<div class="bars">${bars}</div>${time}${scene.app === "terminal" ? list : ""}`;
+  }
+  if (t < SPEAK + THINK) return `<div class="lines">${[30, 38, 20].map((w, i) => `<b style="width:${w}px;opacity:${(0.35 + 0.65 * Math.max(0, Math.sin(t * 5 - i * 0.9))).toFixed(2)}"></b>`).join("")}</div>`;
+  return `<svg width="12" height="12" fill="none" stroke="#b052ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.500 7l3 3.500L10.500 1.500"/></svg>`;
+}
+
+function draw(time) {
+  const scene = scenes[Math.floor(time / sceneLength) % scenes.length];
+  const t = time % sceneLength - REST;
+  for (const { app } of scenes) $(app).hidden = app !== scene.app;
+  const all = words(scene.said);
+  const heard = t < 0 ? 0 : Math.ceil(Math.min(1, t / (SPEAK - 0.3)) * all.length);
+  $("said").innerHTML = all.map((w, i) => `<span style="visibility:${i < heard ? "visible" : "hidden"}" class="${w.dropped && t >= SPEAK ? "dropped" : ""}">${w.text}${w.dropped && all[i + 1]?.dropped ? " " : ""}</span>${w.dropped && all[i + 1]?.dropped ? "" : " "}`).join("");
+  const lines = scene.text.split("\n");
+  const since = t - SPEAK - THINK;
+  const shown = since < 0 ? 0 : scene.lineByLine ? Math.min(lines.length, 1 + Math.floor(since / 0.07)) : lines.length;
+  const isBlinkedOff = since > 1 || t < 0 ? Math.floor(time / 0.56) % 2 : 0;
+  document.querySelector(`#${scene.app} .text`).innerHTML = lines.slice(0, shown).join("\n") + `<span class="cursor" style="opacity:${isBlinkedOff ? 0 : 1}"></span>`;
+  const isDown = t >= 0 && t < SPEAK;
+  $("keys").className = isDown ? "down" : "";
+  $("keys").innerHTML = scene.keys.map((k) => `<kbd>${k}</kbd>`).join("") + `<span>${isDown ? "hold and talk" : t < 0 ? "" : "released"}</span>`;
+  $("name").textContent = scene.name;
+  const state = indicator(scene, t);
+  $("indicator").hidden = !state;
+  $("indicator").innerHTML = state;
+}
+draw(0);
+if (!location.hash) { const start = performance.now(); (function tick() { draw((performance.now() - start) / 1000 % duration); requestAnimationFrame(tick); })(); }
+</script>

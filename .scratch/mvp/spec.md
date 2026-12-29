@@ -61,7 +61,7 @@ Short speech goes in as it was heard. Long speech becomes a structured prompt. N
 ### Getting a good prompt
 
 16. As the User, I want fillers, repetitions and self-corrections removed, so that the prompt says what I meant.
-17. As the User, I want the prompt in Portuguese with technical terms in English as I said them, so that I can check it quickly.
+17. As the User, I want the text in the language I spoke, Portuguese with technical terms in English or all in English, so that I can check it quickly.
 18. As the User, I want long speech with the prompt key organized by what it is (a task, a problem, a question, several requests or plain text) without losing any detail, so that the agent understands it.
 19. As the User, I want empty sections left out, so that the prompt has no padding.
 20. As the User, I want short speech left unstructured, so that a simple request stays simple.
@@ -152,7 +152,7 @@ Short speech goes in as it was heard. Long speech becomes a structured prompt. N
 ### Speech-to-text
 
 - Starts with whisper.cpp and `large-v3-turbo q5_0`, in a separate process on this Mac. The model file is already here from `meeting-copilot`.
-- The language is always set to Portuguese. Without an explicit language, this model tends to translate mixed speech into English.
+- The language is Portuguese unless the User picks another in the menu. Without an explicit language, this model tends to translate mixed speech into English.
 - The model is loaded on key down, stays loaded during use and exits after 10 idle minutes. It uses about 730 MB.
 - The final model is chosen by measurement, comparing Whisper turbo, Parakeet Ultra and Qwen3-ASR on the User's own voice.
 
