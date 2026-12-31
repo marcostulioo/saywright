@@ -500,6 +500,59 @@ import Testing
         #expect(vocabulary.folders == [nil])
     }
 
+    // MARK: Snippets
+
+    @Test(arguments: [KeyEvent.down, .promptDown]) func theNameOfASnippetInsertsItsText(key: KeyEvent) async {
+        vocabulary.result = Vocabulary(snippets: [Snippet(names: ["assinatura"], text: "Abraços,\nMarcos")])
+        transcriber.result = .success("Assinatura.")
+        hold(key)
+        await engine.finishProcessing()
+        #expect(target.text == "Abraços,\nMarcos")
+        #expect(shown.last == .inserted)
+        #expect(history.entries.map(\.original) == ["Assinatura."])
+        #expect(history.entries.map(\.final) == ["Abraços,\nMarcos"])
+    }
+
+    @Test func aSnippetNeverGoesToTheLLM() async {
+        rewriter.isSetUp = true
+        let text = String(repeating: "Revise o código. ", count: 30) + "Fim"
+        vocabulary.result = Vocabulary(snippets: [Snippet(names: ["revisão"], text: text)])
+        transcriber.result = .success("Revisão")
+        engine.handle(.down, at: 0)
+        engine.handle(.switchMode, at: 0.5)
+        engine.handle(.up, at: 1)
+        await engine.finishProcessing()
+        #expect(target.text == text)
+        #expect(rewriter.received.isEmpty)
+    }
+
+    /// The dictionary may change the name of a snippet, or be what makes it right.
+    @Test(arguments: ["next deploy", "Next.js deploy"]) func aSnippetIsFoundBeforeAndAfterTheDictionary(name: String) async {
+        vocabulary.result = Vocabulary(dictionary: [DictionaryTerm(term: "Next.js", mistakes: ["next"])], snippets: [Snippet(names: [name], text: "vercel deploy")])
+        transcriber.result = .success("Next deploy.")
+        hold()
+        await engine.finishProcessing()
+        #expect(target.text == "vercel deploy")
+    }
+
+    /// A line break can run a command there.
+    @Test func aSnippetIsOneLineInATerminal() async {
+        target.current = Focus(id: "t1", kind: .terminal)
+        vocabulary.result = Vocabulary(snippets: [Snippet(names: ["limpar"], text: "git fetch\n\ngit status")])
+        transcriber.result = .success("limpar")
+        hold()
+        await engine.finishProcessing()
+        #expect(target.text == "git fetch git status")
+    }
+
+    @Test func aSentenceWithTheNameOfASnippetGoesInAsItWasSaid() async {
+        vocabulary.result = Vocabulary(snippets: [Snippet(names: ["assinatura"], text: "Marcos")])
+        transcriber.result = .success("falta a assinatura do contrato")
+        hold()
+        await engine.finishProcessing()
+        #expect(target.text == "falta a assinatura do contrato")
+    }
+
     // MARK: Modes
 
     func dictate(words: Int, with key: KeyEvent = .down, pressing tabs: Int = 0) async {

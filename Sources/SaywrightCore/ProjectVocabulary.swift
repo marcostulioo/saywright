@@ -1,25 +1,31 @@
 import Foundation
 
-/// The Personal Dictionary plus the names of the repository the User is in.
+/// The Personal Dictionary and the snippets, plus the names of the repository the User is in.
 @MainActor public final class ProjectVocabulary: VocabularySource {
     private let dictionaryFile: URL
+    private let snippetsFile: URL
     private let home: URL
     private let sharedFolders: () -> [URL]
 
     /// A repository at `home` or around it keeps settings, and is not a project: listing it would read every
     /// personal file. Only repositories inside `sharedFolders` may have their names sent to the LLM.
-    public init(dictionaryFile: URL, home: URL = .homeDirectory, sharedFolders: @escaping () -> [URL]) {
+    public init(dictionaryFile: URL, snippetsFile: URL, home: URL = .homeDirectory, sharedFolders: @escaping () -> [URL]) {
         self.dictionaryFile = dictionaryFile
+        self.snippetsFile = snippetsFile
         self.home = home
         self.sharedFolders = sharedFolders
     }
 
     public func vocabulary(for folder: URL?) async -> Vocabulary {
-        let dictionary = parseDictionary((try? String(contentsOf: dictionaryFile, encoding: .utf8)) ?? "")
-        guard let folder, let repository = await Repository.containing(folder), !home.isInside(repository.root) else { return Vocabulary(dictionary: dictionary) }
-        let isShared = sharedFolders().contains { repository.root.isInside($0) }
-        return Vocabulary(dictionary: dictionary, repositoryNames: await repository.names(), mayShareRepositoryNames: isShared)
+        var vocabulary = Vocabulary(dictionary: parseDictionary(Self.text(of: dictionaryFile)), snippets: parseSnippets(Self.text(of: snippetsFile)))
+        guard let folder, let repository = await Repository.containing(folder), !home.isInside(repository.root) else { return vocabulary }
+        vocabulary.mayShareRepositoryNames = sharedFolders().contains { repository.root.isInside($0) }
+        vocabulary.repositoryNames = await repository.names()
+        return vocabulary
     }
+
+    /// Empty until the User creates the file.
+    private static func text(of file: URL) -> String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
 }
 
 private extension URL {

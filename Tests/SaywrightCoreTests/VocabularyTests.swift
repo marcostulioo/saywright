@@ -124,6 +124,17 @@ struct VocabularyTests {
         #expect(hints.joined(separator: ", ").count <= 500)
     }
 
+    @Test func snippetNamesAreHintsBeforeTheRepository() {
+        let vocabulary = Vocabulary(dictionary: [DictionaryTerm(term: "Vitest", mistakes: [])],
+                                    snippets: [Snippet(names: ["revisão", "code review"], text: "Revise")], repositoryNames: ["useAuth"])
+        #expect(vocabulary.hints == ["Vitest", "revisão", "code review", "useAuth"])
+    }
+
+    @Test func snippetsAreNeverOfferedToTheLLM() {
+        let vocabulary = Vocabulary(snippets: [Snippet(names: ["assinatura"], text: "Marcos")])
+        #expect(vocabulary.shareableNames(for: "coloca a assinatura no final").isEmpty)
+    }
+
     @Test func aBigRepositoryIsSearchedQuickly() {
         let many = (0..<4000).map { "handle\(["Payment", "Invoice", "Customer", "Session"][$0 % 4])Event\($0)" }
         let text = String(repeating: "preciso que o serviço de pagamento valide o evento do cliente ", count: 20)
@@ -139,6 +150,7 @@ struct VocabularyTests {
     let root = FileManager.default.temporaryDirectory.appending(path: "saywright-\(UUID().uuidString)")
     var repository: URL { root.appending(path: "work/shop") }
     var dictionary: URL { root.appending(path: "dictionary.txt") }
+    var snippets: URL { root.appending(path: "snippets.txt") }
 
     init() throws {
         try write("src/auth-middleware.ts", "export function validateSession(secretArgument) {}\nconst data = 'hunter2SecretValue'\nclass TokenCache {}")
@@ -161,7 +173,7 @@ struct VocabularyTests {
     }
 
     func source(shared: [String] = [], home: String = "elsewhere") -> ProjectVocabulary {
-        ProjectVocabulary(dictionaryFile: dictionary, home: root.appending(path: home), sharedFolders: { shared.map { root.appending(path: $0) } })
+        ProjectVocabulary(dictionaryFile: dictionary, snippetsFile: snippets, home: root.appending(path: home), sharedFolders: { shared.map { root.appending(path: $0) } })
     }
 
     @Test func aRepositoryGivesItsBranchFilesAndSymbols() async {
@@ -235,5 +247,14 @@ struct VocabularyTests {
         #expect(await source.vocabulary(for: nil).dictionary.isEmpty)
         try "Vitest".write(to: dictionary, atomically: true, encoding: .utf8)
         #expect(await source.vocabulary(for: nil).dictionary.count == 1)
+    }
+
+    @Test func snippetsAreReadEverywhereAndChangesApplyAtOnce() async throws {
+        let source = source()
+        #expect(await source.vocabulary(for: nil).snippets.isEmpty)
+        try "[assinatura]\nMarcos".write(to: snippets, atomically: true, encoding: .utf8)
+        for folder in [repository, root, nil] {
+            #expect(await source.vocabulary(for: folder).snippets == [Snippet(names: ["assinatura"], text: "Marcos")])
+        }
     }
 }

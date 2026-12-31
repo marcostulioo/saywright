@@ -30,13 +30,15 @@ public struct Vocabulary: Equatable, Sendable {
     private static let mostTerms = 50
 
     public var dictionary: [DictionaryTerm]
+    public var snippets: [Snippet]
     /// Branch, files and symbols of the repository the User is in.
     public var repositoryNames: [String]
     /// Whether the repository names may leave the Mac.
     public var mayShareRepositoryNames: Bool
 
-    public init(dictionary: [DictionaryTerm] = [], repositoryNames: [String] = [], mayShareRepositoryNames: Bool = false) {
+    public init(dictionary: [DictionaryTerm] = [], snippets: [Snippet] = [], repositoryNames: [String] = [], mayShareRepositoryNames: Bool = false) {
         self.dictionary = dictionary
+        self.snippets = snippets
         self.repositoryNames = repositoryNames
         self.mayShareRepositoryNames = mayShareRepositoryNames
     }
@@ -44,7 +46,7 @@ public struct Vocabulary: Equatable, Sendable {
     /// For the speech model, which runs on this Mac and so may see everything.
     var hints: [String] {
         var length = 0
-        return (dictionary.map(\.term) + repositoryNames).prefix { name in
+        return (dictionary.map(\.term) + snippets.flatMap(\.names) + repositoryNames).prefix { name in
             length += name.count + 2
             return length <= Self.hintLength
         }

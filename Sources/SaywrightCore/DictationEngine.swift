@@ -213,7 +213,9 @@ import Foundation
 
         var text = original
         var outcome = Indicator.inserted
-        if rewriter.isSetUp, let mode = request.mode(for: original) {
+        if let snippet = vocabulary.snippet(named: original) ?? vocabulary.snippet(named: heard) {
+            text = snippet.text.tidied
+        } else if rewriter.isSetUp, let mode = request.mode(for: original) {
             do { text = try await rewrite(original, mode: mode, names: vocabulary.shareableNames(for: original)) } catch { outcome = .insertedOriginal(error.localizedDescription) }
             try Task.checkCancellation()
         }

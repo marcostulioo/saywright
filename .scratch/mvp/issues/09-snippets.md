@@ -13,11 +13,13 @@ The Personal Dictionary already expands a term inside a sentence (`me@example.co
 
 ## Acceptance criteria
 
-- [ ] A text file, opened from the menu, with a name in brackets above each text; a name can have variants
-- [ ] The name matches whatever its capitals, accents and punctuation
-- [ ] A sentence that contains the name goes in as it was said
-- [ ] The LLM is never used for a Snippet, not even after Tab
-- [ ] Names are hints for the speech model, and are never sent to the LLM
-- [ ] Changes to the file apply to the next Dictation
-- [ ] The rules of the Target still hold: one line in a terminal, small parts in Claude Code and Codex
+- [x] A text file, opened from the menu, with a name in brackets above each text; a name can have variants
+- [x] The name matches whatever its capitals, accents and punctuation
+- [x] A sentence that contains the name goes in as it was said
+- [x] The LLM is never used for a Snippet, not even after Tab
+- [x] Names are hints for the speech model, and are never sent to the LLM
+- [x] Changes to the file apply to the next Dictation
+- [x] The rules of the Target still hold: one line in a terminal, small parts in Claude Code and Codex
 - [ ] Checked by hand in the real app
+
+With the real Whisper and a synthetic voice, 10 of 10 names were recognized with the names as hints, and 8 of 10 without them.

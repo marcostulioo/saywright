@@ -43,6 +43,7 @@ Requisitos:
 - **It knows your project.** Branch, file and symbol names from the repository open in the focused Ghostty terminal are used to fix what was misheard. A personal dictionary covers the rest.
 - **Long prompts stay readable.** Claude Code collapses long pastes into `[Pasted text]`. Saywright sends one line at a time, so you can read and edit the prompt before sending it.
 - **It never presses Enter, and never loses what you said.** A terminal running anything else gets one line, because a line break can run a command there. If the LLM is slow or offline, the text goes in as it was heard. The last 7 days are under **History** in the menu, where a click copies a text.
+- **Say a name, get a text.** Keep your signature, links and standing instructions as [snippets](#snippets), and say the name to insert one. No LLM is involved.
 - **Audio never leaves the Mac** and is never written to disk.
 - **Portuguese or English.** Pick one, or automatic, under **Language** in the menu. The text stays in the language you spoke.
 
@@ -67,11 +68,11 @@ flowchart LR
     K --> V[Read names from the repository]
     R --> S[whisper.cpp on this Mac]
     V -->|hints| S
-    S --> D[Personal dictionary fixes]
+    S --> D[Personal dictionary fixes, snippets]
     D --> L[Open-weight LLM, for long texts: clean up or organize]
     V -.->|only from folders you allowed| L
     L --> I[Insert where you started talking]
-    D -.->|LLM failed| I
+    D -.->|short text, snippet or LLM failed| I
 ```
 
 | Part | What is in it |
@@ -137,6 +138,25 @@ useEffect: use efect
 me@example.com: my email
 ```
 
+### Snippets
+
+**Edit Snippets** in the menu opens a text file. Each name goes in brackets above its text, with other ways to say it after a comma:
+
+```
+[minha assinatura, assinatura]
+Abraços,
+Marcos
+
+[code review]
+Review the changes in this branch:
+- Look for bugs before style.
+- Show the file and line of each finding.
+```
+
+Say only the name, with either key, and the text goes in. A sentence that contains the name is left as you said it. To expand a word inside a sentence, such as "my email", use the personal dictionary.
+
+Do not keep passwords there: it is a plain file, and an inserted text stays in the history for 7 days.
+
 ## Privacy
 
 | Data | Where it goes |
@@ -145,6 +165,7 @@ me@example.com: my email
 | What you said, as text | Only dictations above 250 characters, or when you press Tab: to the one service you chose, Groq, OpenRouter or your local server. Redirects are refused, so a local server cannot pass it on that way |
 | Names of files and symbols | Used on your Mac to hear them right, so one that you say is in the text. Others that only sound like it go to the LLM from folders you allowed in the menu. None by default |
 | Personal dictionary | Only the terms that you said, or that sound like something you said |
+| Snippets | Stay on your Mac |
 | File contents | Read on your Mac to find names, and never sent |
 | History | A file only you can read, for 7 days |
 | API keys | The Keychain |

@@ -36,7 +36,7 @@ import ServiceManagement
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.items = status + [.separator(), historyItem, .separator(), speechKeyItem, promptKeyItem, languageItem, microphoneItem, llmItem, vocabularyItem, .separator(), soundsItem, loginItem, .separator()]
+        menu.items = status + [.separator(), historyItem, .separator(), speechKeyItem, promptKeyItem, languageItem, microphoneItem, llmItem, vocabularyItem, snippetsItem, .separator(), soundsItem, loginItem, .separator()]
         menu.addItem(NSMenuItem(title: "Quit Saywright", action: #selector(NSApplication.terminate), keyEquivalent: "q"))
     }
 
@@ -172,7 +172,9 @@ import ServiceManagement
 
     private var vocabularyItem: NSMenuItem {
         let folders = settings.sharedFolders
-        var items = [ActionItem("Edit Personal Dictionary…") { Self.openDictionary() }, .separator()]
+        var items = [ActionItem("Edit Personal Dictionary…") {
+            Self.open(AppFiles.dictionary, example: "# One term per line, with how it tends to come out wrong:\n# Vitest: vai teste, vitas\n")
+        }, .separator()]
         items.append(info(folders.isEmpty ? "Project names are sent only when you say them" : "Names similar to what you say are also sent from:"))
         items += folders.map { folder in
             let item = ActionItem((folder.path as NSString).abbreviatingWithTildeInPath, isOn: true) { [settings] in
@@ -192,10 +194,24 @@ import ServiceManagement
         return submenu("Vocabulary", items)
     }
 
-    private static func openDictionary() {
-        let file = AppFiles.dictionary
+    private var snippetsItem: NSMenuItem {
+        ActionItem("Edit Snippets…") {
+            Self.open(AppFiles.snippets, example: """
+                Say the name of a snippet, and nothing else, to insert its text.
+                A name goes in brackets on a line of its own. Other ways to say it go after a comma.
+                What is above the first name is ignored.
+
+                [my signature, signature]
+                Best regards,
+                Your Name
+
+                """)
+        }
+    }
+
+    /// Opens a file of the User's, creating it with an example the first time.
+    private static func open(_ file: URL, example: String) {
         if !FileManager.default.fileExists(atPath: file.path) {
-            let example = "# One term per line, with how it tends to come out wrong:\n# Vitest: vai teste, vitas\n"
             try? FileManager.default.createDirectory(at: AppFiles.folder, withIntermediateDirectories: true)
             try? example.write(to: file, atomically: true, encoding: .utf8)
         }
