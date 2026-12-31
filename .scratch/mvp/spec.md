@@ -32,6 +32,7 @@ Short speech goes in as it was heard. Long speech becomes a structured prompt. N
 - **Vocabulary**: Repository Names plus the Personal Dictionary.
 - **Repository Names**: file names, symbols and the branch of the repository open in the focused terminal.
 - **Personal Dictionary**: terms the User registers, with their common mistakes.
+- **Snippet**: a text the User keeps under a name, inserted when that name is all they say.
 - **Target**: the terminal or app focused when the Dictation started.
 
 ## User Stories
@@ -77,6 +78,13 @@ Short speech goes in as it was heard. Long speech becomes a structured prompt. N
 27. As the User, I want a Personal Dictionary in a plain text file, so that I can edit it anywhere.
 28. As the User, I want to list the common mistakes of a term, so that recurring errors are fixed.
 29. As the User, I want Dictation to work outside a repository, so that it is useful in any folder.
+
+### After the first version
+
+54. As the User, I want to say the name of a Snippet and get its text, so that I do not dictate or type the same thing again.
+55. As the User, I want to select a text and say how to change it, so that I can edit without the keyboard.
+56. As the User, I want to speak Portuguese and get English, so that I can write to people and tools that use it.
+57. As the User, I want these to spend few LLM requests, so that the free daily limit is enough.
 
 ### Inserting
 
@@ -216,6 +224,8 @@ One commit per task, using Conventional Commits. The User uses the tool from tas
 5. **Vocabulary:** Repository Names and Personal Dictionary.
 6. **Structured mode.**
 
+After the first version, in the order that spends the fewest LLM requests: **Snippets** (none), **editing the selected text** (one per edit, after a prototype), **English output** (none for short texts if Apple's translation is good enough).
+
 ## Testing Decisions
 
 - **One main seam: the Dictation engine's public interface.** A test sends key events and audio, and checks what was inserted, what the indicator showed and what the history kept. The adapters are replaced with fakes, including the clock, so timeouts run instantly.
@@ -230,7 +240,7 @@ One commit per task, using Conventional Commits. The User uses the tool from tas
 
 ## Out of Scope
 
-- Translation, voice commands ("delete that"), live text while speaking and spoken replies.
+- Voice commands ("delete that"), live text while speaking and spoken replies.
 - Pressing Enter for the User.
 - Learning automatically from the User's corrections.
 - A review window, unless long text cannot be kept readable in Codex.
